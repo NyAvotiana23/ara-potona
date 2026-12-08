@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ara-Potona</string>
+    <string name="title_activity_main">Ara-Potona</string>
+    <string name="package_name">mg.arapotona.app</string>
+    <string name="custom_url_scheme">mg.arapotona.app</string>
+</resources>

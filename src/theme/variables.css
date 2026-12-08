@@ -1,0 +1,140 @@
+/*
+ * Ara-Potona tokens.
+ * Chrome is a calm neutral ramp with one ink-blue accent. The PRD palette (Soleil, Corail, Rose,
+ * Nature, Ciel, Lavande) belongs to memory categories: the user's content carries the colour.
+ */
+@import '@fontsource-variable/figtree/wght.css';
+
+:root {
+  /* Neutral ramp */
+  --ap-bg: #f5f5f3;
+  --ap-surface: #ffffff;
+  --ap-surface-2: #ececea;
+  --ap-text: #1c1c1a;
+  --ap-text-2: #575752;
+  --ap-text-3: #71716b;
+  --ap-line: rgb(28 28 26 / 0.09);
+  --ap-scrim: rgb(14 14 13 / 0.4);
+
+  /* Accent: ink */
+  --ap-ink: #2f47ad;
+  --ap-ink-soft: #e6e9f7;
+  --ap-on-ink: #ffffff;
+
+  --ap-danger: #c0362c;
+  --ap-favorite: #d6455d;
+
+  /* Category tints: mixed from each category's colour */
+  --ap-tint-mix: 16%;
+  --ap-cat-shade: black; /* category colour used as ink is mixed toward this */
+
+  /* Space (4px grid), radius, elevation */
+  --ap-space: 16px;
+  --ap-radius-control: 10px;
+  --ap-radius-tile: 12px;
+  --ap-radius: 16px;
+  --ap-radius-sheet: 24px;
+  --ap-pin-ring: var(--ap-surface); /* map marker outline */
+  --ap-shadow: 0 1px 2px rgb(28 28 26 / 0.06), 0 4px 12px rgb(28 28 26 / 0.05);
+
+  /* Type */
+  --ap-font: 'Figtree Variable', Roboto, 'Segoe UI', system-ui, sans-serif;
+  --ap-fs-day: 2rem;
+  --ap-fs-title-l: 1.375rem;
+  --ap-fs-title: 1.0625rem;
+  --ap-fs-body: 0.9375rem;
+  --ap-fs-label: 0.8125rem;
+  --ap-fs-caption: 0.75rem;
+
+  /* Motion */
+  --ap-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ap-fast: 150ms;
+  --ap-base: 220ms;
+
+  /* Ionic mapping */
+  --ion-font-family: var(--ap-font);
+  --ion-background-color: #f5f5f3;
+  --ion-background-color-rgb: 245, 245, 243;
+  --ion-text-color: #1c1c1a;
+  --ion-text-color-rgb: 28, 28, 26;
+  --ion-card-background: #ffffff;
+  --ion-item-background: transparent;
+  --ion-toolbar-background: #f5f5f3;
+  --ion-tab-bar-background: #ffffff;
+  --ion-border-color: rgb(28 28 26 / 0.09);
+  --ion-placeholder-color: #71716b;
+
+  --ion-color-primary: #2f47ad;
+  --ion-color-primary-rgb: 47, 71, 173;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #293e98;
+  --ion-color-primary-tint: #4459b5;
+
+  --ion-color-danger: #c0362c;
+  --ion-color-danger-rgb: 192, 54, 44;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #a93027;
+  --ion-color-danger-tint: #c64a41;
+
+  --ion-color-medium: #575752;
+  --ion-color-medium-rgb: 87, 87, 82;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-medium-contrast-rgb: 255, 255, 255;
+  --ion-color-medium-shade: #4d4d48;
+  --ion-color-medium-tint: #686863;
+}
+
+/* Dark theme: toggled by the `ion-palette-dark` class on <html> (see useThemeStore). */
+:root.ion-palette-dark {
+  --ap-bg: #141413;
+  --ap-surface: #1d1d1c;
+  --ap-surface-2: #282826;
+  --ap-text: #ededea;
+  --ap-text-2: #b2b2ac;
+  --ap-text-3: #93938d;
+  --ap-line: rgb(237 237 234 / 0.1);
+  --ap-scrim: rgb(0 0 0 / 0.6);
+
+  --ap-ink: #a8b6ff;
+  --ap-ink-soft: #262c48;
+  --ap-on-ink: #141a3a;
+  --ap-danger: #ff8a80;
+  --ap-favorite: #ff7a90;
+  --ap-tint-mix: 24%;
+  --ap-cat-shade: white;
+  --ap-pin-ring: var(--ap-bg);
+  --ap-shadow: none;
+
+  --ion-background-color: #141413;
+  --ion-background-color-rgb: 20, 20, 19;
+  --ion-text-color: #ededea;
+  --ion-text-color-rgb: 237, 237, 234;
+  --ion-card-background: #1d1d1c;
+  --ion-toolbar-background: #141413;
+  --ion-tab-bar-background: #1d1d1c;
+  --ion-border-color: rgb(237 237 234 / 0.1);
+  --ion-placeholder-color: #93938d;
+
+  --ion-color-primary: #a8b6ff;
+  --ion-color-primary-rgb: 168, 182, 255;
+  --ion-color-primary-contrast: #141a3a;
+  --ion-color-primary-contrast-rgb: 20, 26, 58;
+  --ion-color-primary-shade: #94a0e0;
+  --ion-color-primary-tint: #b1bdff;
+
+  --ion-color-danger: #ff8a80;
+  --ion-color-danger-rgb: 255, 138, 128;
+  --ion-color-danger-contrast: #2a0d0a;
+  --ion-color-danger-contrast-rgb: 42, 13, 10;
+  --ion-color-danger-shade: #e07971;
+  --ion-color-danger-tint: #ff968d;
+
+  --ion-color-medium: #b2b2ac;
+  --ion-color-medium-rgb: 178, 178, 172;
+  --ion-color-medium-contrast: #141413;
+  --ion-color-medium-contrast-rgb: 20, 20, 19;
+  --ion-color-medium-shade: #9d9d97;
+  --ion-color-medium-tint: #babab4;
+}

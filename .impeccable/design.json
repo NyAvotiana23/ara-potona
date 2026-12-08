@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "title": "Design System: Ara-Potona",
+  "extensions": {
+    "colorMeta": {
+      "ink": { "role": "primary", "displayName": "Encre", "canonical": "#2f47ad", "tonalRamp": ["oklch(22% 0.08 270)", "oklch(32% 0.12 270)", "oklch(42% 0.16 270)", "#2f47ad", "oklch(60% 0.14 270)", "oklch(74% 0.1 270)", "#a8b6ff", "#e6e9f7"] },
+      "bg": { "role": "neutral", "displayName": "Papier", "canonical": "#f5f5f3", "tonalRamp": ["#141413", "#1d1d1c", "#282826", "#575752", "#71716b", "#b2b2ac", "#ececea", "#f5f5f3"] },
+      "surface": { "role": "neutral", "displayName": "Blanc" },
+      "surface-2": { "role": "neutral", "displayName": "Galet" },
+      "text": { "role": "neutral", "displayName": "Graphite" },
+      "danger": { "role": "semantic", "displayName": "Danger" },
+      "favorite": { "role": "semantic", "displayName": "Coeur" },
+      "cat-soleil": { "role": "category", "displayName": "Soleil" },
+      "cat-corail": { "role": "category", "displayName": "Corail" },
+      "cat-rose": { "role": "category", "displayName": "Rose" },
+      "cat-nature": { "role": "category", "displayName": "Nature" },
+      "cat-ciel": { "role": "category", "displayName": "Ciel" },
+      "cat-lavande": { "role": "category", "displayName": "Lavande" },
+      "cat-ardoise": { "role": "category", "displayName": "Ardoise" },
+      "cat-cannelle": { "role": "category", "displayName": "Cannelle" },
+      "cat-lagon": { "role": "category", "displayName": "Lagon" },
+      "cat-prune": { "role": "category", "displayName": "Prune" }
+    },
+    "categoryDerivation": {
+      "tint": "color-mix(in oklab, var(--c) var(--ap-tint-mix), var(--ap-surface))  /* 16% light, 24% dark */",
+      "categoryInk": "color-mix(in oklab, var(--c), var(--ap-cat-shade) 28-40%)  /* shade = black light, white dark */"
+    },
+    "typographyMeta": {
+      "day": { "displayName": "Day numeral", "purpose": "Time rail day number." },
+      "headline": { "displayName": "Headline", "purpose": "Memory and place detail titles." },
+      "title-l": { "displayName": "Title L", "purpose": "Toolbar titles, writing-card title." },
+      "title": { "displayName": "Title", "purpose": "Entry titles, empty-state headings." },
+      "body": { "displayName": "Body", "purpose": "Excerpts, inputs, list names." },
+      "reading": { "displayName": "Reading", "purpose": "Memory text on detail, max 65ch." },
+      "label": { "displayName": "Label", "purpose": "Buttons, chips, segments, group labels." },
+      "caption": { "displayName": "Caption", "purpose": "Meta, counts, hints, tab labels." }
+    },
+    "shadows": [
+      { "name": "ambient", "value": "0 1px 2px rgb(28 28 26 / 0.06), 0 4px 12px rgb(28 28 26 / 0.05)", "purpose": "Cards, lists, writing card, voice tiles, map overlays. None in dark mode." },
+      { "name": "fab", "value": "0 2px 4px rgb(0 0 0 / 0.12), 0 8px 20px rgb(0 0 0 / 0.12)", "purpose": "Add-memory FAB only." },
+      { "name": "pin", "value": "0 1px 3px rgb(0 0 0 / 0.35)", "purpose": "Map markers." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "All transitions." },
+      { "name": "fast", "value": "150ms", "purpose": "Press, hover, colour state." },
+      { "name": "base", "value": "220ms", "purpose": "Selection and entry (map card rise)." }
+    ],
+    "pinSizes": { "1": "14px", "2": "18px", "3": "24px", "4": "30px", "5": "38px", "cluster": "max(32px, top child + 10px)" }
+  },
+  "components": [
+    {
+      "name": "Save Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Toolbar primary action.",
+      "html": "<button class=\"ds-btn-save\">Enregistrer</button>",
+      "css": ".ds-btn-save { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--ap-ink, #2f47ad); color: var(--ap-on-ink, #fff); font: 600 0.8125rem 'Figtree Variable', system-ui, sans-serif; cursor: pointer; transition: filter 150ms cubic-bezier(0.2,0,0,1); } .ds-btn-save:active { filter: brightness(0.9); } .ds-btn-save:focus-visible { outline: 2px solid var(--ap-ink, #2f47ad); outline-offset: 2px; }"
+    },
+    {
+      "name": "Tonal Button",
+      "kind": "button",
+      "refersTo": "button-tonal",
+      "description": "Secondary action outside toolbars.",
+      "html": "<button class=\"ds-btn-tonal\">Réessayer</button>",
+      "css": ".ds-btn-tonal { min-height: 40px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ap-ink-soft, #e6e9f7); color: var(--ap-ink, #2f47ad); font: 600 0.8125rem 'Figtree Variable', system-ui, sans-serif; cursor: pointer; } .ds-btn-tonal:focus-visible { outline: 2px solid var(--ap-ink, #2f47ad); outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Filter chips; category chips select into their own tint.",
+      "html": "<div style=\"display:flex;gap:8px\"><button class=\"ds-chip\" aria-pressed=\"true\">Tous</button><button class=\"ds-chip ds-chip--cat\" style=\"--c:#3FA06B\" aria-pressed=\"true\"><span class=\"ds-chip__dot\"></span>Reconnaissant</button><button class=\"ds-chip\" aria-pressed=\"false\">Favoris</button></div>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid rgb(28 28 26 / 0.09); border-radius: 8px; background: #fff; color: #575752; font: 500 0.8125rem/1 'Figtree Variable', system-ui, sans-serif; cursor: pointer; transition: background-color 150ms cubic-bezier(0.2,0,0,1), color 150ms cubic-bezier(0.2,0,0,1); } .ds-chip:active { transform: scale(0.97); } .ds-chip[aria-pressed='true'] { background: #e6e9f7; border-color: transparent; color: #2f47ad; } .ds-chip--cat[aria-pressed='true'] { background: color-mix(in oklab, var(--c) 16%, #fff); color: color-mix(in oklab, var(--c), black 35%); } .ds-chip__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); } .ds-chip:focus-visible { outline: 2px solid #2f47ad; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Filled field; ink border on focus.",
+      "html": "<input class=\"ds-input\" placeholder=\"Nom du lieu\">",
+      "css": ".ds-input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: #ececea; color: #1c1c1a; font: 500 0.9375rem 'Figtree Variable', system-ui, sans-serif; transition: border-color 150ms cubic-bezier(0.2,0,0,1); } .ds-input::placeholder { color: #71716b; } .ds-input:focus { outline: none; border-color: #2f47ad; }"
+    },
+    {
+      "name": "Category Plate",
+      "kind": "custom",
+      "refersTo": "category-plate",
+      "description": "Outline icon on a circle tinted from the category colour.",
+      "html": "<span class=\"ds-cat\" style=\"--c:#F5A524\"><svg viewBox=\"0 0 512 512\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"32\"><path d=\"M256 48v48M256 416v48M403.08 108.92l-33.94 33.94M142.86 369.14l-33.94 33.94M464 256h-48M96 256H48M403.08 403.08l-33.94-33.94M142.86 142.86l-33.94-33.94\"/><circle cx=\"256\" cy=\"256\" r=\"80\"/></svg></span>",
+      "css": ".ds-cat { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: color-mix(in oklab, var(--c) 16%, #fff); color: color-mix(in oklab, var(--c), black 28%); }"
+    },
+    {
+      "name": "Rail Entry",
+      "kind": "card",
+      "description": "Time rail row: time, category dot, title, excerpt, meta.",
+      "html": "<a class=\"ds-entry\" href=\"#\" style=\"--c:#3A8FD0\"><span class=\"ds-entry__time\">18:42</span><span class=\"ds-entry__dot\"></span><span class=\"ds-entry__body\"><span class=\"ds-entry__title\">Coucher de soleil sur la plage</span><span class=\"ds-entry__excerpt\">On est restés jusqu'à la dernière lueur.</span><span class=\"ds-entry__meta\"><b>Inspirant</b></span></span></a>",
+      "css": ".ds-entry { display: grid; grid-template-columns: 44px 24px minmax(0,1fr); column-gap: 8px; padding: 12px 16px; color: #1c1c1a; text-decoration: none; font-family: 'Figtree Variable', system-ui, sans-serif; transition: background-color 150ms cubic-bezier(0.2,0,0,1); } .ds-entry:active { background: #ececea; } .ds-entry__time { padding-top: 2px; text-align: right; font-size: 0.8125rem; font-weight: 500; color: #575752; } .ds-entry__dot { justify-self: center; width: 12px; height: 12px; margin-top: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px #f5f5f3; } .ds-entry__body { display: flex; flex-direction: column; gap: 4px; } .ds-entry__title { font-size: 1.0625rem; font-weight: 600; line-height: 1.3; } .ds-entry__excerpt { font-size: 0.9375rem; line-height: 1.45; color: #575752; } .ds-entry__meta { font-size: 0.75rem; color: #71716b; } .ds-entry__meta b { font-weight: 600; color: color-mix(in oklab, var(--c), black 35%); }"
+    },
+    {
+      "name": "Importance Steps",
+      "kind": "custom",
+      "description": "Five circles, filled ink up to the chosen level.",
+      "html": "<div class=\"ds-steps\"><button data-on=\"true\"></button><button data-on=\"true\"></button><button data-on=\"true\"></button><button></button><button></button></div>",
+      "css": ".ds-steps { display: flex; } .ds-steps button { position: relative; width: 36px; height: 44px; border: 0; background: none; cursor: pointer; } .ds-steps button::before { content: ''; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid color-mix(in oklab, #1c1c1a 30%, transparent); transition: background-color 150ms cubic-bezier(0.2,0,0,1), transform 150ms cubic-bezier(0.2,0,0,1); } .ds-steps button[data-on='true']::before { background: #2f47ad; border-color: #2f47ad; } .ds-steps button:active::before { transform: scale(0.85); }"
+    },
+    {
+      "name": "Map Pins",
+      "kind": "custom",
+      "refersTo": "map-pin",
+      "description": "One ink; size encodes importance 1-5.",
+      "html": "<div class=\"ds-pins\"><span class=\"ds-pin ds-pin--lo\" style=\"--s:14px\"></span><span class=\"ds-pin ds-pin--lo\" style=\"--s:18px\"></span><span class=\"ds-pin\" style=\"--s:24px\"></span><span class=\"ds-pin\" style=\"--s:30px\"></span><span class=\"ds-pin\" style=\"--s:38px\"></span><span class=\"ds-cluster\" style=\"--s:48px\">7</span></div>",
+      "css": ".ds-pins { display: flex; align-items: center; gap: 16px; padding: 16px; background: #ececea; } .ds-pin { width: var(--s); height: var(--s); border: 2.5px solid #fff; border-radius: 50%; background: #2f47ad; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); } .ds-pin--lo { border-width: 2px; background: color-mix(in oklab, #2f47ad 70%, #fff); } .ds-cluster { display: grid; place-items: center; width: var(--s); height: var(--s); border: 2.5px solid #fff; border-radius: 50%; background: #2f47ad; color: #fff; font: 700 0.8125rem 'Figtree Variable', system-ui, sans-serif; box-shadow: 0 0 0 4px color-mix(in oklab, #2f47ad 22%, transparent), 0 1px 3px rgb(0 0 0 / 0.3); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Notebook",
+    "overview": "A calm, paper-neutral phone journal where the user's moments carry all the colour. The chrome is a warm-grey ramp with a single ink-blue accent for action and selection; the category palette (Soleil, Corail, Rose, Nature, Ciel, Lavande, plus Ardoise, Cannelle, Lagon, Prune) appears only where a memory or category is shown. Photos are the loudest thing on screen.\n\nDensity is comfortable and one-handed: 44px minimum targets, 16px gutters, single column up to 640px (forms) or 720px (detail). The signature structure is the time rail: large day numerals on the left, a hairline thread running through coloured category dots, entries hanging off it. Depth is almost flat: soft ambient shadow on white cards in light mode, none in dark mode. Motion is short and functional.",
+    "keyCharacteristics": [
+      "Neutral chrome, one ink accent, category colour on content only.",
+      "Categories are line icons (Ionicons outline) on a tinted round plate, never emoji.",
+      "One family (Figtree Variable), weight 600 for hierarchy, tabular numerals everywhere.",
+      "Light and dark are both first-class; dark swaps the ink to a light periwinkle and drops shadows."
+    ],
+    "rules": [
+      { "name": "The Content Carries Colour Rule", "body": "Category hues appear only on things that represent a memory or a category. Toolbars, buttons, tabs, inputs and map pins stay neutral or ink.", "section": "colors" },
+      { "name": "The One Ink Rule", "body": "Every interactive emphasis (primary action, selection, focus, progress) is ink. No second accent.", "section": "colors" },
+      { "name": "The Sentence Case Rule", "body": "No uppercase labels and no letter-spaced eyebrows; day and month names only capitalise their first letter.", "section": "typography" },
+      { "name": "The Paper Not Glass Rule", "body": "No blur, no glow, no gradients on chrome. The only gradient is the photo viewer's top scrim over black.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep chrome neutral and use ink for every action, selection, focus and progress state.",
+      "Do show categories as an outline icon on a tinted circle plus the category colour, derived with `color-mix(in oklab)` from the single category hex.",
+      "Do keep touch targets at 44px minimum, extending hit areas with pseudo-elements where the visual is smaller.",
+      "Do design both themes: shadows off in dark, ink lightened, tints at 24%.",
+      "Do write warm, sentence-case French in tutoiement; empty states invite, never scold."
+    ],
+    "donts": [
+      "Don't use category colours on toolbars, buttons, tabs or map pins.",
+      "Don't use emoji for categories; they are always a line icon plus colour.",
+      "Don't colour map markers by category; size carries importance, ink is the only hue.",
+      "Don't add a second accent, gradients, glows or uppercase tracked labels."
+    ]
+  }
+}

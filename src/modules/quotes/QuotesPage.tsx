@@ -1,0 +1,203 @@
+import { IonIcon, IonLabel, IonSegment, IonSegmentButton, useIonToast } from '@ionic/react';
+import { Share } from '@capacitor/share';
+import {
+  cloudDownloadOutline,
+  heart,
+  heartOutline,
+  shareSocialOutline,
+  trashOutline,
+} from 'ionicons/icons';
+import { useState } from 'react';
+import { EmptyState, PageLayout } from '@/shared/components';
+import { reportError } from '@/shared/errors';
+import { t, tp } from '@/shared/i18n';
+import { invalidate, useQuery } from '@/shared/useQuery';
+import { quoteAsText, quotesRepository, type QuoteItem } from './quotesRepository';
+
+/** Favourite toggle + share, shared by the home card and the library. */
+export function useQuoteActions() {
+  const [toast] = useIonToast();
+  return {
+    async toggleFavorite(q: QuoteItem) {
+      try {
+        await quotesRepository().setFavorite(q.id, !q.isFavorite);
+        invalidate();
+      } catch (error) {
+        reportError(error);
+        void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      }
+    },
+    async share(q: QuoteItem) {
+      const text = quoteAsText(q);
+      try {
+        if ((await Share.canShare()).value) {
+          await Share.share({ text, dialogTitle: t('quotes.share') });
+          return;
+        }
+        await navigator.clipboard.writeText(text);
+        void toast({ message: t('quotes.copied'), duration: 2500 });
+      } catch {
+        // Share sheet dismissed: nothing to do.
+      }
+    },
+  };
+}
+
+export function QuoteActions({ quote }: { quote: QuoteItem }) {
+  const actions = useQuoteActions();
+  return (
+    <span className="ap-quote__actions">
+      <button
+        type="button"
+        className="ap-iconbtn"
+        aria-pressed={quote.isFavorite}
+        aria-label={t(quote.isFavorite ? 'quotes.favorite.remove' : 'quotes.favorite.add')}
+        onClick={() => void actions.toggleFavorite(quote)}
+      >
+        <IonIcon
+          icon={quote.isFavorite ? heart : heartOutline}
+          className={quote.isFavorite ? 'ap-fav-on' : undefined}
+          aria-hidden
+        />
+      </button>
+      <button
+        type="button"
+        className="ap-iconbtn"
+        aria-label={t('quotes.share')}
+        onClick={() => void actions.share(quote)}
+      >
+        <IonIcon icon={shareSocialOutline} aria-hidden />
+      </button>
+    </span>
+  );
+}
+
+export function QuoteBody({ quote }: { quote: QuoteItem }) {
+  return (
+    <figure className="ap-quote__fig">
+      <blockquote className="ap-quote__text">{quote.text}</blockquote>
+      {quote.author && (
+        <figcaption className="ap-quote__author">
+          {quote.author}
+          {quote.source && <cite>, {quote.source}</cite>}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+/** Optional packs (PRD 4.4.2): import a downloaded JSON file, list and remove them. */
+function QuotePacks() {
+  const [toast] = useIonToast();
+  const { data = [] } = useQuery(() => quotesRepository().packs(), []);
+
+  async function importFile(file: File | undefined) {
+    if (!file) return;
+    let data: unknown;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      return void toast({ message: t('quotes.packs.invalid'), duration: 4000, color: 'danger' });
+    }
+    try {
+      const { count } = await quotesRepository().importPack(data);
+      invalidate();
+      void toast({ message: tp('quotes.packs.imported', count), duration: 2500 });
+    } catch (error) {
+      reportError(error);
+      void toast({ message: t('quotes.packs.invalid'), duration: 4000, color: 'danger' });
+    }
+  }
+
+  async function remove(pack: string) {
+    try {
+      await quotesRepository().removePack(pack);
+      invalidate();
+    } catch (error) {
+      reportError(error);
+      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+    }
+  }
+
+  return (
+    <section className="ap-quotes ap-packs">
+      <h2 className="ap-group__label">{t('quotes.packs')}</h2>
+      <p className="ap-packs__hint">{t('quotes.packs.hint')}</p>
+      {data.length > 0 && (
+        <ul className="ap-packs__list">
+          {data.map((p) => (
+            <li key={p.pack}>
+              <span>
+                {p.pack} · {tp('quotes.packs.size', p.count)}
+              </span>
+              <button
+                type="button"
+                className="ap-iconbtn"
+                aria-label={t('quotes.packs.remove', { name: p.pack })}
+                onClick={() => void remove(p.pack)}
+              >
+                <IonIcon icon={trashOutline} aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <label className="ap-btn ap-btn--tonal">
+        <IonIcon icon={cloudDownloadOutline} aria-hidden />
+        {t('quotes.packs.import')}
+        <input
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            void importFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      </label>
+    </section>
+  );
+}
+
+/** The whole bundled library, or the favourites only (PRD 4.4.2). */
+export function QuotesPage() {
+  const [view, setView] = useState<'all' | 'favorites'>('all');
+  const { data = [], loading } = useQuery(
+    () => quotesRepository().list(view === 'favorites'),
+    [view],
+  );
+  return (
+    <PageLayout title={t('quotes.title')} back="/home">
+      <IonSegment
+        className="ap-quotes__seg"
+        value={view}
+        onIonChange={(e) => setView(e.detail.value as 'all' | 'favorites')}
+        aria-label={t('quotes.title')}
+      >
+        <IonSegmentButton value="all">
+          <IonLabel>{t('quotes.all')}</IonLabel>
+        </IonSegmentButton>
+        <IonSegmentButton value="favorites">
+          <IonLabel>{t('memories.view.favorites')}</IonLabel>
+        </IonSegmentButton>
+      </IonSegment>
+      {data.length === 0 && !loading ? (
+        <EmptyState
+          icon={heartOutline}
+          title={t('quotes.favorites.empty.title')}
+          body={t('quotes.favorites.empty.body')}
+        />
+      ) : (
+        <ul className="ap-quotes">
+          {data.map((q) => (
+            <li key={q.id} className="ap-quote">
+              <QuoteBody quote={q} />
+              <QuoteActions quote={q} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {view === 'all' && <QuotePacks />}
+    </PageLayout>
+  );
+}

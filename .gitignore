@@ -1,0 +1,13 @@
+node_modules
+dist
+public/assets/sql-wasm.wasm
+.env.local
+*.keystore
+*.jks
+android/app/build
+android/.gradle
+android/local.properties
+*.tsbuildinfo
+android/build
+.impeccable/hook.cache.json
+.impeccable/review
