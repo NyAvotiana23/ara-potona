@@ -5,30 +5,27 @@ import {
   IonFabList,
   IonHeader,
   IonIcon,
+  IonLabel,
   IonPage,
   IonSearchbar,
+  IonSegment,
+  IonSegmentButton,
   IonTitle,
   IonToolbar,
   useIonActionSheet,
   useIonRouter,
   useIonToast,
 } from '@ionic/react';
-import {
-  add,
-  bookOutline,
-  calendarOutline,
-  checkboxOutline,
-  ellipsisVertical,
-  flagOutline,
-  searchOutline,
-} from 'ionicons/icons';
+import { add, bookOutline, checkboxOutline, ellipsisVertical, searchOutline } from 'ionicons/icons';
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AppLink } from '@/shared/components';
-import { formatShortDate, toLocalDate } from '@/shared/dates';
+import { toLocalDate } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import type { TaskStatus } from '@/shared/types/models';
 import { invalidate, useQuery } from '@/shared/useQuery';
+import { CardBody } from './CardBody';
+import { TaskCalendar } from './TaskCalendar';
 import { STATUSES, tasksRepository, type TaskCard } from './tasksRepository';
 
 type Filter = 'all' | 'late' | 'high';
@@ -167,6 +164,7 @@ export function TasksPage() {
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [tag, setTag] = useState<string | null>(null);
+  const [view, setView] = useState<'board' | 'calendar'>('board');
   const board = useQuery(
     () =>
       tasksRepository().board(
@@ -239,100 +237,126 @@ export function TasksPage() {
           <IonTitle>{t('tab.tasks')}</IonTitle>
         </IonToolbar>
         <IonToolbar className="ap-header__tools">
-          <IonSearchbar
-            className="ap-search"
-            value={text}
-            debounce={200}
-            searchIcon={searchOutline}
-            placeholder={t('tasks.search')}
-            onIonInput={(e) => setText(e.detail.value ?? '')}
-          />
+          <IonSegment
+            value={view}
+            onIonChange={(e) => setView(e.detail.value as 'board' | 'calendar')}
+            aria-label={t('tasks.view')}
+          >
+            <IonSegmentButton value="board">
+              <IonLabel>{t('tasks.view.board')}</IonLabel>
+            </IonSegmentButton>
+            <IonSegmentButton value="calendar">
+              <IonLabel>{t('tasks.view.calendar')}</IonLabel>
+            </IonSegmentButton>
+          </IonSegment>
         </IonToolbar>
-        <div className="ap-chips ap-chips--scroll" role="group" aria-label={t('tasks.filters')}>
-          {(['all', 'late', 'high'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              className="ap-chip"
-              aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
-            >
-              {t(`tasks.filter.${f}`)}
-            </button>
-          ))}
-          {(tags.data?.length ?? 0) > 0 && <span className="ap-chips__sep" aria-hidden />}
-          {tags.data?.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className="ap-chip"
-              aria-pressed={tag === name}
-              onClick={() => setTag(tag === name ? null : name)}
-            >
-              #{name}
-            </button>
-          ))}
-        </div>
+        {view === 'board' && (
+          <>
+            <IonToolbar className="ap-header__tools">
+              <IonSearchbar
+                className="ap-search"
+                value={text}
+                debounce={200}
+                searchIcon={searchOutline}
+                placeholder={t('tasks.search')}
+                onIonInput={(e) => setText(e.detail.value ?? '')}
+              />
+            </IonToolbar>
+            <div className="ap-chips ap-chips--scroll" role="group" aria-label={t('tasks.filters')}>
+              {(['all', 'late', 'high'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className="ap-chip"
+                  aria-pressed={filter === f}
+                  onClick={() => setFilter(f)}
+                >
+                  {t(`tasks.filter.${f}`)}
+                </button>
+              ))}
+              {(tags.data?.length ?? 0) > 0 && <span className="ap-chips__sep" aria-hidden />}
+              {tags.data?.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="ap-chip"
+                  aria-pressed={tag === name}
+                  onClick={() => setTag(tag === name ? null : name)}
+                >
+                  #{name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </IonHeader>
-      <IonContent scrollY={false}>
-        <div ref={boardRef} className="ap-kanban" data-dragging={Boolean(drag)}>
-          {STATUSES.map((status) => {
-            const column = cards.filter((c) => c.status === status);
-            const over = drag?.status === status;
-            const drop = <li key="drop" className="ap-kanban__drop" aria-hidden />;
-            return (
-              <section
-                key={status}
-                className="ap-kanban__col"
-                data-status={status}
-                data-over={over}
-                aria-label={t(`tasks.status.${status}`)}
-              >
-                <h2 className="ap-kanban__head">
-                  {t(`tasks.status.${status}`)}
-                  <span className="ap-kanban__count">{column.length}</span>
-                </h2>
-                <ul className="ap-kanban__list">
-                  {column.map((c) => [
-                    over && drag.beforeId === c.id ? drop : null,
-                    <li
-                      key={c.id}
-                      data-card={c.id}
-                      className="ap-task"
-                      data-dragging={drag?.id === c.id}
-                      data-done={c.status === 'done'}
-                      onPointerDown={(e) => start(e, c.id)}
-                      onContextMenu={(e) => e.preventDefault()}
-                      onClickCapture={(e) => {
-                        if (!dragged.current) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                      }}
-                    >
-                      <AppLink href={`/tasks/${c.id}`} className="ap-task__link" draggable={false}>
-                        <CardBody card={c} today={today} />
-                      </AppLink>
-                      <button
-                        type="button"
-                        className="ap-iconbtn"
-                        aria-label={t('tasks.move', { name: c.title })}
-                        onClick={() => moveMenu(c)}
+      <IonContent scrollY={view === 'calendar'}>
+        {view === 'calendar' ? (
+          <TaskCalendar />
+        ) : (
+          <div ref={boardRef} className="ap-kanban" data-dragging={Boolean(drag)}>
+            {STATUSES.map((status) => {
+              const column = cards.filter((c) => c.status === status);
+              const over = drag?.status === status;
+              const drop = <li key="drop" className="ap-kanban__drop" aria-hidden />;
+              return (
+                <section
+                  key={status}
+                  className="ap-kanban__col"
+                  data-status={status}
+                  data-over={over}
+                  aria-label={t(`tasks.status.${status}`)}
+                >
+                  <h2 className="ap-kanban__head">
+                    {t(`tasks.status.${status}`)}
+                    <span className="ap-kanban__count">{column.length}</span>
+                  </h2>
+                  <ul className="ap-kanban__list">
+                    {column.map((c) => [
+                      over && drag.beforeId === c.id ? drop : null,
+                      <li
+                        key={c.id}
+                        data-card={c.id}
+                        className="ap-task"
+                        data-dragging={drag?.id === c.id}
+                        data-done={c.status === 'done'}
+                        onPointerDown={(e) => start(e, c.id)}
+                        onContextMenu={(e) => e.preventDefault()}
+                        onClickCapture={(e) => {
+                          if (!dragged.current) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
                       >
-                        <IonIcon icon={ellipsisVertical} aria-hidden />
-                      </button>
-                    </li>,
-                  ])}
-                  {over && drag.beforeId === null && drop}
-                  {column.length === 0 && !over && (
-                    <li className="ap-kanban__empty">
-                      {filtered ? t('tasks.column.noMatch') : t(`tasks.column.empty.${status}`)}
-                    </li>
-                  )}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
+                        <AppLink
+                          href={`/tasks/${c.id}`}
+                          className="ap-task__link"
+                          draggable={false}
+                        >
+                          <CardBody card={c} today={today} />
+                        </AppLink>
+                        <button
+                          type="button"
+                          className="ap-iconbtn"
+                          aria-label={t('tasks.move', { name: c.title })}
+                          onClick={() => moveMenu(c)}
+                        >
+                          <IonIcon icon={ellipsisVertical} aria-hidden />
+                        </button>
+                      </li>,
+                    ])}
+                    {over && drag.beforeId === null && drop}
+                    {column.length === 0 && !over && (
+                      <li className="ap-kanban__empty">
+                        {filtered ? t('tasks.column.noMatch') : t(`tasks.column.empty.${status}`)}
+                      </li>
+                    )}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        )}
         {ghost && (
           <div
             className="ap-task ap-task--ghost"
@@ -359,45 +383,5 @@ export function TasksPage() {
         </IonFab>
       </IonContent>
     </IonPage>
-  );
-}
-
-function CardBody({ card, today }: { card: TaskCard; today: string }) {
-  const late = card.status !== 'done' && !!card.dueDate && card.dueDate < today;
-  return (
-    <>
-      <span className="ap-task__title">{card.title}</span>
-      <span className="ap-task__meta">
-        {card.priority !== 'medium' && (
-          <span className="ap-task__prio" data-p={card.priority}>
-            <IonIcon icon={flagOutline} aria-hidden />
-            {t(`tasks.priority.${card.priority}`)}
-          </span>
-        )}
-        {card.dueDate && (
-          <span className="ap-task__due" data-late={late}>
-            <IonIcon icon={calendarOutline} aria-hidden />
-            {late
-              ? t('tasks.late', { date: formatShortDate(card.dueDate) })
-              : formatShortDate(card.dueDate)}
-          </span>
-        )}
-        {card.subtasks > 0 && (
-          <span>
-            <IonIcon icon={checkboxOutline} aria-hidden />
-            {card.subtasksDone}/{card.subtasks}
-          </span>
-        )}
-        {card.memoryId && (
-          <span>
-            <IonIcon icon={bookOutline} aria-hidden />
-            {t('tasks.hasMemory')}
-          </span>
-        )}
-        {card.tags.map((name) => (
-          <span key={name}>#{name}</span>
-        ))}
-      </span>
-    </>
   );
 }

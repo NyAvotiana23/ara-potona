@@ -5,6 +5,7 @@ import {
   scheduleNotifications,
   type LocalNotification,
 } from '@/infrastructure/native';
+import { quotesRepository } from '@/modules/quotes/quotesRepository';
 import { planReminder, remindersRepository } from '@/modules/reminders/remindersRepository';
 import { parseLocalDate, toLocalDate } from '@/shared/dates';
 import { t, tp } from '@/shared/i18n';
@@ -13,16 +14,17 @@ import type { LocalTime, NotificationKind, NotificationPreference } from '@/shar
 /** Kinds with an hour of their own; reminders added by hand follow their own time. */
 export const DEFAULT_TIMES: Partial<Record<NotificationKind, LocalTime>> = {
   daily_review: '19:00',
-  quote: '08:00',
   memory_anniversary: '09:00',
   task: '09:00', // automatic reminder on a task's due date
 };
 
 /**
- * Notification ids: 1–2 daily, 100–129 anniversaries, 200–263 task due dates, >= 32000
+ * Notification ids: 1 daily review, 100–129 anniversaries, 200–263 task due dates, 300–359
+ * quote changes, >= 32000
  * reminders (see planReminder).
  */
-const DAILY_IDS = { daily_review: 1, quote: 2 } as const;
+const DAILY_IDS = { daily_review: 1 } as const;
+const QUOTE_ID = 300;
 const ANNIVERSARY_ID = 100;
 const DUE_ID = 200;
 /** Anniversaries planned ahead; re-planned at every launch and resume. */
@@ -90,15 +92,17 @@ async function plan(now: Date): Promise<void> {
       route: '/day/today',
     });
   }
-  const quote = await on('quote');
-  if (quote) {
-    list.push({
-      id: DAILY_IDS.quote,
-      on: hm(quote),
-      title: t('notif.quote.title'),
-      body: t('notif.quote.body'),
-      route: '/home',
-    });
+  // One notification per quote change, showing the very quote the app will display then.
+  if ((await prefs.get('quote')).isEnabled) {
+    for (const [i, { at, quote }] of (await quotesRepository().upcoming(now)).entries()) {
+      list.push({
+        id: QUOTE_ID + i,
+        at,
+        title: quote.author ?? t('notif.quote.title'),
+        body: quote.text,
+        route: '/home',
+      });
+    }
   }
 
   const anniversary = await on('memory_anniversary');

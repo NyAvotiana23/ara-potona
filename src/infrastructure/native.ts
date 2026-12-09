@@ -8,7 +8,7 @@ import { Camera, CameraResultType, CameraSource, type Photo } from '@capacitor/c
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Geolocation } from '@capacitor/geolocation';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { toLocalDate, toLocalTime } from '@/shared/dates';
 import { AppError } from '@/shared/errors';
 
@@ -17,7 +17,13 @@ export const isNative = Capacitor.isNativePlatform();
 /* ---------- Filesystem: private app storage for media ---------- */
 
 export const MEDIA_DIRECTORY = Directory.Data;
-export const MEDIA_FOLDERS = ['media/photos', 'media/audio', 'media/thumbnails', 'media/covers'];
+export const MEDIA_FOLDERS = [
+  'media/photos',
+  'media/videos',
+  'media/audio',
+  'media/thumbnails',
+  'media/covers',
+];
 
 export async function ensureMediaFolders(): Promise<void> {
   for (const path of MEDIA_FOLDERS) {
@@ -109,14 +115,33 @@ export interface LocalNotification {
   on?: { weekday?: number; day?: number; hour: number; minute: number };
 }
 
+/** Exact alarms (Android 12+). USE_EXACT_ALARM grants them at install on Android 13+. */
+export async function exactAlarmsAllowed(): Promise<boolean> {
+  if (Capacitor.getPlatform() !== 'android') return true;
+  try {
+    return (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
+  } catch {
+    return true;
+  }
+}
+
+/** Opens the system "Alarms & reminders" screen. */
+export async function openExactAlarmSettings(): Promise<void> {
+  await LocalNotifications.changeExactNotificationSetting();
+}
+
 export async function scheduleNotifications(list: LocalNotification[]): Promise<void> {
   if (!list.length) return;
+  // Asking for exact alarms makes the plugin open the settings screen on every schedule() call,
+  // and this runs at each resume: only ask when already allowed, else fall back to inexact.
+  const exact = await exactAlarmsAllowed();
   await LocalNotifications.schedule({
     notifications: list.map((n) => ({
       id: n.id,
       title: n.title,
       body: n.body,
       channelId: NOTIFICATION_CHANNEL_ID,
+      isExactNotification: exact,
       schedule: n.at ? { at: n.at, allowWhileIdle: true } : { on: n.on, allowWhileIdle: true },
       // `localAt` lets TimeChangeReceiver (Android) keep the wall-clock time across timezones.
       extra: {
@@ -124,6 +149,23 @@ export async function scheduleNotifications(list: LocalNotification[]): Promise<
         ...(n.at && { localAt: `${toLocalDate(n.at)}T${toLocalTime(n.at)}` }),
       },
     })),
+  });
+}
+
+/** One notification a few seconds from now, so the user can check the whole chain works. */
+export async function testNotification(title: string, body: string): Promise<void> {
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: 9,
+        title,
+        body,
+        channelId: NOTIFICATION_CHANNEL_ID,
+        schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
+        isExactNotification: await exactAlarmsAllowed(),
+        extra: { route: '/profile' },
+      },
+    ],
   });
 }
 
@@ -146,6 +188,61 @@ export async function requestNotificationPermission(): Promise<boolean> {
   const current = await LocalNotifications.checkPermissions();
   if (current.display === 'granted') return true;
   return (await LocalNotifications.requestPermissions()).display === 'granted';
+}
+
+/* ---------- Shared storage: gallery, music, downloads (DeviceSavePlugin.java) ---------- */
+
+export type DeviceCollection = 'image' | 'video' | 'audio' | 'download';
+
+export interface ZipEntry {
+  /** Path inside the zip. */
+  name: string;
+  /** A private file (relative to MEDIA_DIRECTORY), or inline text. */
+  path?: string;
+  text?: string;
+}
+
+const DeviceSave = registerPlugin<{
+  saveFile(o: {
+    path: string;
+    name: string;
+    mimeType: string;
+    collection: DeviceCollection;
+  }): Promise<{ uri: string }>;
+  exportZip(o: { name: string; entries: ZipEntry[] }): Promise<{ uri: string }>;
+}>('DeviceSave');
+
+/** Browser fallback (dev): a normal download. */
+function download(blob: Blob, name: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Copies a private file to Pictures, Movies, Music or Download / Ara-Potona. */
+export async function saveToDevice(
+  path: string,
+  name: string,
+  mimeType: string,
+  collection: DeviceCollection,
+): Promise<void> {
+  if (isNative) {
+    await DeviceSave.saveFile({ path, name, mimeType, collection });
+    return;
+  }
+  const { data } = await Filesystem.readFile({ path, directory: MEDIA_DIRECTORY });
+  download(
+    typeof data === 'string' ? await (await fetch(`data:${mimeType};base64,${data}`)).blob() : data,
+    name,
+  );
+}
+
+/** Writes a zip to Download/Ara-Potona, streamed natively. Android only. */
+export async function writeZip(name: string, entries: ZipEntry[]): Promise<void> {
+  if (!isNative) throw new AppError('unsupported', 'Export needs the Android app');
+  await DeviceSave.exportZip({ name, entries });
 }
 
 /* ---------- Biometrics (Android BiometricPrompt; never touches biometric data) ---------- */

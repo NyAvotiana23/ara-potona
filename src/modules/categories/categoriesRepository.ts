@@ -135,6 +135,20 @@ export function categoriesRepository(db: Db = getDb()) {
       });
     },
 
+    /** New order for every category; every list, grid and chip row follows sort_order. */
+    reorder(ids: string[]): Promise<void> {
+      return transaction(db, async () => {
+        const now = new Date().toISOString();
+        for (const [i, id] of ids.entries()) {
+          await db.run('UPDATE categories SET sort_order = ?, updated_at = ? WHERE id = ?', [
+            i,
+            now,
+            id,
+          ]);
+        }
+      });
+    },
+
     /** System categories can be renamed and recoloured, never deleted. */
     update(id: string, input: CategoryInput): Promise<void> {
       return transaction(db, async () => {

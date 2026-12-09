@@ -4,12 +4,14 @@ import {
   IonHeader,
   IonIcon,
   IonModal,
+  IonReorder,
+  IonReorderGroup,
   IonTitle,
   IonToolbar,
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { addOutline, lockClosedOutline } from 'ionicons/icons';
+import { addOutline, lockClosedOutline, reorderTwoOutline } from 'ionicons/icons';
 import { useState } from 'react';
 import { PageLayout } from '@/shared/components';
 import { reportError } from '@/shared/errors';
@@ -30,24 +32,55 @@ type Editing = { category: CategoryWithCount | null } | null;
 export function CategoriesPage() {
   const { list } = useCategories();
   const [editing, setEditing] = useState<Editing>(null);
+  const [sorting, setSorting] = useState(false);
+  const [toast] = useIonToast();
+
+  async function move(from: number, to: number, complete: () => void) {
+    complete(); // the DOM moves at once; the saved order follows
+    if (from === to) return;
+    const ids = list.map((c) => c.id);
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    try {
+      await categoriesRepository().reorder(ids);
+      invalidate();
+    } catch (error) {
+      reportError(error);
+      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+    }
+  }
 
   return (
     <PageLayout
       title={t('categories.title')}
       back="/profile"
       actions={
-        <IonButton onClick={() => setEditing({ category: null })}>
-          <IonIcon slot="start" icon={addOutline} aria-hidden />
-          {t('categories.add')}
-        </IonButton>
+        sorting ? (
+          <IonButton onClick={() => setSorting(false)}>{t('categories.sort.done')}</IonButton>
+        ) : (
+          <>
+            <IonButton onClick={() => setSorting(true)} aria-label={t('categories.sort')}>
+              <IonIcon slot="icon-only" icon={reorderTwoOutline} />
+            </IonButton>
+            <IonButton onClick={() => setEditing({ category: null })}>
+              <IonIcon slot="start" icon={addOutline} aria-hidden />
+              {t('categories.add')}
+            </IonButton>
+          </>
+        )
       }
     >
-      <ul className="ap-catlist">
+      {sorting && <p className="ap-footnote ap-footnote--top">{t('categories.sort.hint')}</p>}
+      <IonReorderGroup
+        className="ap-catlist"
+        disabled={!sorting}
+        onIonReorderEnd={(e) => void move(e.detail.from, e.detail.to, () => e.detail.complete())}
+      >
         {list.map((c) => (
-          <li key={c.id}>
+          <div key={c.id} className="ap-catlist__item">
             <button
               type="button"
               className="ap-catlist__row"
+              disabled={sorting}
               onClick={() => setEditing({ category: c })}
             >
               <CategoryIcon category={c} />
@@ -62,9 +95,13 @@ export function CategoriesPage() {
                 </span>
               )}
             </button>
-          </li>
+            <IonReorder
+              className="ap-catlist__handle"
+              aria-label={t('categories.sort.handle', { name: c.name })}
+            />
+          </div>
         ))}
-      </ul>
+      </IonReorderGroup>
       <p className="ap-footnote">{t('categories.delete.systemHint')}</p>
       <CategoryEditor editing={editing} others={list} onClose={() => setEditing(null)} />
     </PageLayout>

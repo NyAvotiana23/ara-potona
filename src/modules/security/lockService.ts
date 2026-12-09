@@ -19,6 +19,8 @@ export interface LockConfig {
   biometry: boolean;
   /** Seconds away from the app before it locks again; 0 = at once. */
   autoLock: number;
+  /** Ask the PIN before copying media to the phone's gallery (export always asks). */
+  guardDeviceSave?: boolean;
   fails: number;
   /** Epoch ms until which attempts are refused. */
   lockedUntil: number;
@@ -102,7 +104,8 @@ export function lockService(store: KeyStore, now: () => number = Date.now) {
   return {
     load,
     verify: (pin: string) => attempt(pin, 'pin'),
-    update: (change: Partial<Pick<LockConfig, 'biometry' | 'autoLock'>>) => patch(change),
+    update: (change: Partial<Pick<LockConfig, 'biometry' | 'autoLock' | 'guardDeviceSave'>>) =>
+      patch(change),
     /** After a successful biometric unlock. */
     resetAttempts: () => patch({ fails: 0, lockedUntil: 0 }),
 

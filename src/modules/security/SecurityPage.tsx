@@ -119,6 +119,24 @@ export function SecurityPage() {
                     </IonToggle>
                   </IonItem>
                 )}
+                <IonItem>
+                  <IonToggle
+                    checked={config.guardDeviceSave ?? false}
+                    disabled={busy}
+                    onIonChange={(e) => {
+                      if (e.detail.checked === (config.guardDeviceSave ?? false)) return;
+                      void run(async () => {
+                        await lock.update({ guardDeviceSave: e.detail.checked });
+                        invalidate();
+                      });
+                    }}
+                  >
+                    <IonLabel>
+                      {t('security.guardSave')}
+                      <p>{t('security.guardSave.hint')}</p>
+                    </IonLabel>
+                  </IonToggle>
+                </IonItem>
                 <IonItem lines="none">
                   <IonLabel>{t('security.autoLock')}</IonLabel>
                 </IonItem>

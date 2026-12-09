@@ -1,7 +1,7 @@
 # Ara-Potona
 
 Offline-first personal memory journal. Ionic React + TypeScript + Capacitor (Android) + SQLite.
-See `PRD.md` and `ROADMAP.md`.
+See `PRD.md` and `ROADMAP.md`. Rules for contributors and agents: `AGENTS.md`.
 
 ## Commands
 
@@ -52,7 +52,7 @@ src/
 ## Security
 
 - Android: the database is encrypted with SQLCipher; the random passphrase lives in
-  Keystore-backed storage and is never exported. Photos and audio stay in the app's private
+  Keystore-backed storage and is never exported. Photos, videos and audio stay in the app's private
   storage, not encrypted. The browser build is not encrypted.
 - PIN and recovery key: PBKDF2-SHA-256 hashes only. Five wrong tries start a doubling delay.
 - Recovery: the key shown when the PIN is enabled sets a new PIN once and is then replaced.

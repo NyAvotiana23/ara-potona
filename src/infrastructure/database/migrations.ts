@@ -172,6 +172,43 @@ INSERT INTO notification_preferences (kind, is_enabled, time) VALUES
   ('memory_anniversary', 1, '09:00');
 `,
   },
+  {
+    version: 2,
+    name: 'videos_and_task_planning',
+    // SQLite cannot change a CHECK constraint: media is rebuilt to accept 'video'.
+    sql: `
+CREATE TABLE media_v2 (
+  id TEXT PRIMARY KEY NOT NULL,
+  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN ('photo', 'audio', 'video')),
+  file_path TEXT NOT NULL,
+  thumbnail_path TEXT,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER,
+  duration_ms INTEGER,
+  transcription TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+INSERT INTO media_v2 SELECT id, memory_id, type, file_path, thumbnail_path, mime_type, size_bytes,
+  duration_ms, transcription, sort_order, created_at FROM media;
+DROP TABLE media;
+ALTER TABLE media_v2 RENAME TO media;
+CREATE INDEX idx_media_memory ON media(memory_id, sort_order);
+
+ALTER TABLE tasks ADD COLUMN start_date TEXT;
+ALTER TABLE tasks ADD COLUMN estimated_minutes INTEGER
+  CHECK (estimated_minutes IS NULL OR estimated_minutes > 0);
+ALTER TABLE tasks ADD COLUMN place_id TEXT REFERENCES places(id) ON DELETE SET NULL;
+CREATE INDEX idx_tasks_start ON tasks(start_date) WHERE start_date IS NOT NULL;
+`,
+  },
+  {
+    version: 3,
+    name: 'quote_themes',
+    // JSON array of theme names, e.g. '["amour","vie"]'.
+    sql: `ALTER TABLE quotes ADD COLUMN themes TEXT NOT NULL DEFAULT '[]';`,
+  },
 ];
 
 /**

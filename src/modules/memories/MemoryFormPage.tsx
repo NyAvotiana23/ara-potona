@@ -13,26 +13,31 @@ import {
   useIonRouter,
   useIonToast,
 } from '@ionic/react';
-import { cameraOutline, closeOutline, heart, imagesOutline } from 'ionicons/icons';
+import { cameraOutline, closeOutline, heart, imagesOutline, videocamOutline } from 'ionicons/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useWatch } from 'react-hook-form';
 import { useLocation, useParams } from 'react-router-dom';
 import { z } from 'zod';
-import { deleteFiles, importPhoto } from '@/infrastructure/media';
+import { deleteFiles, importPhoto, importVideo } from '@/infrastructure/media';
 import { pickGalleryPhotos, pickPhoto } from '@/infrastructure/native';
 import { CategoryIcon, catStyle } from '@/modules/categories/CategoryIcon';
 import { useCategories } from '@/modules/categories/useCategories';
 import { currentTimezone, toLocalDate, toLocalTime } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
-import { MediaImage } from '@/shared/MediaImage';
+import { MediaImage, MediaThumb } from '@/shared/MediaImage';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { tasksRepository } from '@/modules/tasks/tasksRepository';
 import { TagsField } from '@/shared/TagsField';
 import { useZodForm } from '@/shared/useZodForm';
-import { PlacePicker } from '@/modules/places/PlacePicker';
+import { PlacePicker, usePickedPlace } from '@/modules/places/PlacePicker';
 import { AudioClip, AudioRecorder } from './Audio';
-import { memoriesRepository, type AudioFile, type PhotoFile } from './memoriesRepository';
+import {
+  memoriesRepository,
+  type AudioFile,
+  type PhotoFile,
+  type VideoFile,
+} from './memoriesRepository';
 
 const schema = z.object({
   categoryId: z.string().min(1, t('form.category.required')),
@@ -53,6 +58,16 @@ const schema = z.object({
     }),
   ),
   placeId: z.string().nullable(),
+  videos: z.array(
+    z.object({
+      id: z.string(),
+      filePath: z.string(),
+      thumbnailPath: z.string().nullable(),
+      mimeType: z.string(),
+      sizeBytes: z.number().nullable(),
+      durationMs: z.number().nullable(),
+    }),
+  ),
   audios: z.array(
     z.object({
       id: z.string(),
@@ -80,6 +95,7 @@ function blank(): FormValues {
     tags: [],
     photos: [],
     placeId: null,
+    videos: [],
     audios: [],
   };
 }
@@ -119,7 +135,9 @@ export function MemoryFormPage() {
   const form = useZodForm(schema, { defaultValues: blank() });
   const { control, handleSubmit, reset, setValue, getValues, formState } = form;
   const photos = useWatch({ control, name: 'photos' });
+  const videos = useWatch({ control, name: 'videos' });
   const audios = useWatch({ control, name: 'audios' });
+  const videoInput = useRef<HTMLInputElement>(null);
   const values = useWatch({ control });
 
   // Load the memory (edit) or restore the draft (new).
@@ -148,6 +166,16 @@ export function MemoryFormPage() {
                 sizeBytes: x.sizeBytes,
               })),
             placeId: m.placeId,
+            videos: m.media
+              .filter((x) => x.type === 'video')
+              .map((x) => ({
+                id: x.id,
+                filePath: x.filePath,
+                thumbnailPath: x.thumbnailPath,
+                mimeType: x.mimeType,
+                sizeBytes: x.sizeBytes,
+                durationMs: x.durationMs,
+              })),
             audios: m.media
               .filter((x) => x.type === 'audio')
               .map((x) => ({
@@ -182,7 +210,7 @@ export function MemoryFormPage() {
     if (placeParam) draft.placeId = placeParam;
     if (dateParam) draft.localDate = dateParam;
     reset(draft, { keepDefaultValues: true });
-    [...draft.photos, ...draft.audios].forEach((p) => fresh.current.add(p.id));
+    [...draft.photos, ...draft.videos, ...draft.audios].forEach((p) => fresh.current.add(p.id));
     void toast({
       message: t('form.draftRestored'),
       duration: 4000,
@@ -192,6 +220,9 @@ export function MemoryFormPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Back from "Nouveau lieu" opened by the place picker: that place is the memory's place.
+  usePickedPlace((placeId) => setValue('placeId', placeId, { shouldDirty: true }));
+
   // Autosave the draft of a new memory (PRD 3.3: forms survive interruptions).
   useEffect(() => {
     if (editing || taskParam || !formState.isDirty) return;
@@ -200,7 +231,9 @@ export function MemoryFormPage() {
   }, [values, editing, taskParam, formState.isDirty]);
 
   async function discard() {
-    const drop = getValues('photos').filter((p) => fresh.current.has(p.id));
+    const drop = [...getValues('photos'), ...getValues('videos')].filter((p) =>
+      fresh.current.has(p.id),
+    );
     await deleteFiles([
       ...drop.flatMap((p) => [p.filePath, p.thumbnailPath ?? p.filePath]),
       ...getValues('audios')
@@ -273,6 +306,32 @@ export function MemoryFormPage() {
     );
     // Files of photos already saved are deleted only when the memory is saved.
     if (fresh.current.delete(p.id)) void deleteFiles([p.filePath, p.thumbnailPath ?? p.filePath]);
+  }
+
+  async function addVideos(files: FileList | null) {
+    const list = [...(files ?? [])];
+    setImporting((n) => n + list.length);
+    for (const file of list) {
+      try {
+        const video = await importVideo(file);
+        fresh.current.add(video.id);
+        setValue('videos', [...getValues('videos'), video], { shouldDirty: true });
+      } catch (error) {
+        reportError(error);
+        void toast({ message: t('error.video'), duration: 3000 });
+      } finally {
+        setImporting((n) => n - 1);
+      }
+    }
+  }
+
+  function removeVideo(v: VideoFile) {
+    setValue(
+      'videos',
+      getValues('videos').filter((x) => x.id !== v.id),
+      { shouldDirty: true },
+    );
+    if (fresh.current.delete(v.id)) void deleteFiles([v.filePath, v.thumbnailPath ?? v.filePath]);
   }
 
   function addAudio(file: AudioFile) {
@@ -418,7 +477,7 @@ export function MemoryFormPage() {
           </div>
 
           <section className="ap-group">
-            <h3 className="ap-group__label">{t('form.photos')}</h3>
+            <h3 className="ap-group__label">{t('form.visuals')}</h3>
             <div className="ap-photos">
               <button
                 type="button"
@@ -436,6 +495,26 @@ export function MemoryFormPage() {
                 <IonIcon icon={imagesOutline} aria-hidden />
                 {t('form.photos.gallery')}
               </button>
+              <button
+                type="button"
+                className="ap-photos__add"
+                onClick={() => videoInput.current?.click()}
+              >
+                <IonIcon icon={videocamOutline} aria-hidden />
+                {t('form.videos.add')}
+              </button>
+              {/* The WebView's chooser offers both the camera and the gallery for video. */}
+              <input
+                ref={videoInput}
+                type="file"
+                accept="video/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  void addVideos(e.target.files);
+                  e.target.value = '';
+                }}
+              />
               {photos.map((p) => (
                 <div key={p.id} className="ap-photos__item">
                   <MediaImage path={p.thumbnailPath ?? p.filePath} />
@@ -444,6 +523,19 @@ export function MemoryFormPage() {
                     className="ap-photos__remove"
                     aria-label={t('form.photos.remove')}
                     onClick={() => removePhoto(p)}
+                  >
+                    <IonIcon icon={closeOutline} aria-hidden />
+                  </button>
+                </div>
+              ))}
+              {videos.map((v) => (
+                <div key={v.id} className="ap-photos__item">
+                  <MediaThumb media={{ ...v, type: 'video' }} />
+                  <button
+                    type="button"
+                    className="ap-photos__remove"
+                    aria-label={t('form.videos.remove')}
+                    onClick={() => removeVideo(v)}
                   >
                     <IonIcon icon={closeOutline} aria-hidden />
                   </button>

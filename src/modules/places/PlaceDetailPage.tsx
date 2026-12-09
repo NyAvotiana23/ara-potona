@@ -29,7 +29,7 @@ import { AppLink, EmptyState } from '@/shared/components';
 import { toLocalDate } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
-import { MediaImage } from '@/shared/MediaImage';
+import { MediaImage, MediaThumb } from '@/shared/MediaImage';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { ImportancePicker } from './PlaceFormPage';
 import { placesRepository, type Importance } from './placesRepository';
@@ -209,7 +209,7 @@ export function PlaceDetailPage() {
                     href={`/memories/${p.memoryId}`}
                     className="ap-gallery__cell"
                   >
-                    <MediaImage path={p.thumbnailPath ?? p.filePath} />
+                    <MediaThumb media={p} />
                   </AppLink>
                 ))}
               </div>

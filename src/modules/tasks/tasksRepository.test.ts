@@ -14,7 +14,10 @@ const input = (title: string, over: Partial<TaskInput> = {}): TaskInput => ({
   description: null,
   status: 'todo',
   priority: 'medium',
+  startDate: null,
   dueDate: null,
+  estimatedMinutes: null,
+  placeId: null,
   memoryId: null,
   tags: [],
   subtasks: [],
@@ -90,5 +93,20 @@ describe('tasks', () => {
     expect(await titles({ tag: 'loisir' })).toEqual(['Lire']);
     expect(await titles({ text: 'fact' })).toEqual(['Payer facture']);
     expect(await titles({ text: '100%' })).toEqual([]);
+  });
+
+  it('puts tasks on every calendar day from start to due date, and refuses a reversed range', async () => {
+    const { repo } = await setup();
+    await repo.create(input('Voyage', { startDate: '2026-12-10', dueDate: '2026-12-14' }));
+    await repo.create(input('Rendre livre', { dueDate: '2026-12-12' }));
+    await repo.create(input('Sans date'));
+    const on = async (day: string) => (await repo.between(day, day)).map((c) => c.title);
+    expect(await on('2026-12-09')).toEqual([]);
+    expect(await on('2026-12-12')).toEqual(['Rendre livre', 'Voyage']); // nearest deadline first
+    expect(await on('2026-12-14')).toEqual(['Voyage']);
+    expect((await repo.between('2026-12-01', '2026-12-31')).length).toBe(2);
+    await expect(
+      repo.create(input('Faux', { startDate: '2026-12-10', dueDate: '2026-12-01' })),
+    ).rejects.toThrow();
   });
 });

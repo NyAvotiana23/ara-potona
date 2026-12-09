@@ -13,6 +13,8 @@ import {
 } from '@ionic/react';
 import {
   bookOutline,
+  checkmarkCircleOutline,
+  downloadOutline,
   heartOutline,
   imagesOutline,
   optionsOutline,
@@ -33,6 +35,7 @@ import {
 import { Calendar } from './Calendar';
 import { memoriesRepository, type MemoryFilters } from './memoriesRepository';
 import { CategoryGroups, Gallery, Timeline } from './MemoryViews';
+import { useSaveToDevice } from './useSaveToDevice';
 
 type View = 'timeline' | 'calendar' | 'gallery' | 'favorites';
 
@@ -46,6 +49,10 @@ export function MemoriesPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [favSort, setFavSort] = useState<'date' | 'category'>('date');
   const categories = useCategories();
+  /** Gallery multi-select: null when not selecting. */
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [savingMedia, setSavingMedia] = useState(false);
+  const saveToDevice = useSaveToDevice();
 
   const query: MemoryFilters = {
     ...filters,
@@ -91,7 +98,53 @@ export function MemoriesPage() {
     const list = photos.data ?? [];
     body =
       list.length > 0 ? (
-        <Gallery photos={list} />
+        <>
+          <div className="ap-gallery__bar">
+            {selected ? (
+              <>
+                <button type="button" className="ap-link" onClick={() => setSelected(null)}>
+                  {t('action.cancel')}
+                </button>
+                <span className="ap-gallery__picked" aria-live="polite">
+                  {t('gallery.selected', { n: selected.size })}
+                </span>
+                <button
+                  type="button"
+                  className="ap-link"
+                  onClick={() =>
+                    setSelected(
+                      selected.size === list.length
+                        ? new Set()
+                        : new Set(list.map((p) => p.mediaId)),
+                    )
+                  }
+                >
+                  {t(selected.size === list.length ? 'gallery.none' : 'gallery.all')}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="ap-link" onClick={() => setSelected(new Set())}>
+                <IonIcon icon={checkmarkCircleOutline} aria-hidden />
+                {t('gallery.select')}
+              </button>
+            )}
+          </div>
+          <Gallery
+            photos={list}
+            selection={
+              selected
+                ? {
+                    ids: selected,
+                    toggle: (id) => {
+                      const next = new Set(selected);
+                      if (!next.delete(id)) next.add(id);
+                      setSelected(next);
+                    },
+                  }
+                : undefined
+            }
+          />
+        </>
       ) : photos.loading ? null : searching ? (
         <NoResults onClear={clear} />
       ) : (
@@ -143,7 +196,10 @@ export function MemoriesPage() {
               <IonSegment
                 scrollable
                 value={view}
-                onIonChange={(e) => setView(e.detail.value as View)}
+                onIonChange={(e) => {
+                  setView(e.detail.value as View);
+                  setSelected(null);
+                }}
                 aria-label={t('tab.memories')}
               >
                 <IonSegmentButton value="timeline">
@@ -213,7 +269,29 @@ export function MemoriesPage() {
       </IonHeader>
       <IonContent>
         {body}
-        <AddMemoryFab />
+        {selected && view === 'gallery' ? (
+          <div className="ap-selbar" slot="fixed">
+            <button
+              type="button"
+              className="ap-btn ap-btn--primary"
+              disabled={selected.size === 0 || savingMedia}
+              onClick={() => {
+                setSavingMedia(true);
+                const items = (photos.data ?? [])
+                  .filter((p) => selected.has(p.mediaId))
+                  .map((p) => ({ ...p, id: p.mediaId }));
+                void saveToDevice(items)
+                  .then((ok) => ok && setSelected(null))
+                  .finally(() => setSavingMedia(false));
+              }}
+            >
+              <IonIcon icon={downloadOutline} aria-hidden />
+              {t('gallery.save', { n: selected.size })}
+            </button>
+          </div>
+        ) : (
+          <AddMemoryFab />
+        )}
       </IonContent>
       <FiltersSheet
         open={sheetOpen}

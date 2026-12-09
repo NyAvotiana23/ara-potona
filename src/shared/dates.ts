@@ -42,3 +42,17 @@ export const formatMonthYear = (s: LocalDate) => monthYear.format(parseLocalDate
 export const formatLongDate = (s: LocalDate) => longDate.format(parseLocalDate(s));
 export const formatShortDate = (s: LocalDate) => shortDate.format(parseLocalDate(s));
 export const dayOfMonth = (s: LocalDate) => parseLocalDate(s).getDate();
+
+/** Media length as 'm:ss'. */
+export function formatDuration(ms: number | null): string {
+  const s = Math.max(0, Math.round((ms ?? 0) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Task estimate: '45 min', '2 h', '1 h 30'. */
+export function formatMinutes(total: number): string {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+}

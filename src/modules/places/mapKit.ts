@@ -17,6 +17,8 @@ const TILE_URL =
 const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const CACHE = 'ap-tiles-v1';
 const MAX_ZOOM = 18;
+/** Antananarivo: where the map opens when there is nothing else to show. */
+export const DEFAULT_CENTER: L.LatLngTuple = [-18.9104, 47.5255];
 /** Hard cap for one "save this zone" request. */
 export const MAX_ZONE_TILES = 250;
 

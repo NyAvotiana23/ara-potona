@@ -35,7 +35,30 @@ describe('migrations', () => {
     const t = await db.query("SELECT name FROM sqlite_master WHERE name = 'half_done'");
     expect(t).toHaveLength(0);
     const [v] = await db.query<{ v: number }>('SELECT MAX(version) AS v FROM schema_migrations');
-    expect(v?.v).toBe(1);
+    expect(v?.v).toBe(migrations.at(-1)!.version);
+  });
+
+  it('v2 keeps existing media and accepts videos', async () => {
+    const db = await openSqlJsDb();
+    await migrate(db, migrations.slice(0, 1));
+    const now = '2026-01-01T00:00:00.000Z';
+    await db.execute(`
+      INSERT INTO categories VALUES ('c', NULL, 'C', '#000', 'ellipse', 0, '${now}', '${now}');
+      INSERT INTO memories (id, category_id, local_date, local_time, timezone, created_at, updated_at)
+        VALUES ('m', 'c', '2026-01-01', '10:00', 'UTC', '${now}', '${now}');
+      INSERT INTO media (id, memory_id, type, file_path, mime_type, created_at)
+        VALUES ('p', 'm', 'photo', 'media/photos/p.jpg', 'image/jpeg', '${now}');`);
+    await migrate(db);
+    await db.run(
+      `INSERT INTO media (id, memory_id, type, file_path, mime_type, created_at)
+       VALUES ('v', 'm', 'video', 'media/videos/v.mp4', 'video/mp4', ?)`,
+      [now],
+    );
+    const rows = await db.query<{ id: string }>('SELECT id FROM media ORDER BY id');
+    expect(rows.map((r) => r.id)).toEqual(['p', 'v']);
+    // Cascade still holds on the rebuilt table.
+    await db.run("DELETE FROM memories WHERE id = 'm'");
+    expect(await db.query('SELECT id FROM media')).toHaveLength(0);
   });
 });
 

@@ -18,10 +18,11 @@ import {
 } from '@ionic/react';
 import { addOutline, bookOutline, closeOutline, trashOutline } from 'ionicons/icons';
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useCategories } from '@/modules/categories/useCategories';
 import { memoriesRepository } from '@/modules/memories/memoriesRepository';
 import { memoryHeadline } from '@/modules/memories/MemoryViews';
+import { PlacePicker, usePickedPlace } from '@/modules/places/PlacePicker';
 import { RemindersSection } from '@/modules/reminders/RemindersSection';
 import { AppLink } from '@/shared/components';
 import { formatShortDate } from '@/shared/dates';
@@ -37,7 +38,10 @@ const blank = (): TaskInput => ({
   description: '',
   status: 'todo',
   priority: 'medium',
+  startDate: null,
   dueDate: null,
+  estimatedMinutes: null,
+  placeId: null,
   memoryId: null,
   tags: [],
   subtasks: [],
@@ -46,12 +50,19 @@ const blank = (): TaskInput => ({
 /** Create or edit a task: sub-tasks, priority, due date, tags, linked memory (PRD 4.5.2). */
 export function TaskFormPage() {
   const { id } = useParams<{ id: string }>();
+  const params = new URLSearchParams(useLocation().search);
   const router = useIonRouter();
   const [toast] = useIonToast();
   const [alert] = useIonAlert();
   const categories = useCategories();
-  const [value, setValue] = useState<TaskInput>(blank);
-  const [initial, setInitial] = useState(() => JSON.stringify(blank()));
+  // "Ajouter une tâche" from a memory or a calendar day starts linked / dated.
+  const [start] = useState<TaskInput>(() => ({
+    ...blank(),
+    memoryId: params.get('memory'),
+    dueDate: params.get('due')?.match(/^\d{4}-\d{2}-\d{2}$/)?.[0] ?? null,
+  }));
+  const [value, setValue] = useState(start);
+  const [initial, setInitial] = useState(() => JSON.stringify(start));
   const [newSub, setNewSub] = useState('');
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState(false);
@@ -70,7 +81,10 @@ export function TaskFormPage() {
           description: task.description ?? '',
           status: task.status,
           priority: task.priority,
+          startDate: task.startDate,
           dueDate: task.dueDate,
+          estimatedMinutes: task.estimatedMinutes,
+          placeId: task.placeId,
           memoryId: task.memoryId,
           tags: task.tags,
           subtasks: task.subtasks,
@@ -82,9 +96,16 @@ export function TaskFormPage() {
 
   const set = (patch: Partial<TaskInput>) => setValue((v) => ({ ...v, ...patch }));
   const dirty = JSON.stringify(value) !== initial;
+  usePickedPlace((placeId) => set({ placeId }));
+  const reversed = Boolean(value.startDate && value.dueDate && value.dueDate < value.startDate);
+  const hours = value.estimatedMinutes ? Math.floor(value.estimatedMinutes / 60) : '';
+  const minutes = value.estimatedMinutes ? value.estimatedMinutes % 60 : '';
+  const setEstimate = (h: number, m: number) =>
+    set({ estimatedMinutes: h * 60 + m > 0 ? Math.min(h * 60 + m, 100_000) : null });
 
   async function save() {
     if (!value.title.trim()) return setTitleError(true);
+    if (reversed) return;
     setSaving(true);
     const subtasks = newSub.trim()
       ? [...value.subtasks, { title: newSub, done: false }]
@@ -245,28 +266,69 @@ export function TaskFormPage() {
           </section>
 
           <section className="ap-group">
-            <label className="ap-field">
-              <span className="ap-group__label">{t('tasks.due')}</span>
-              <span className="ap-due">
+            <h3 className="ap-group__label">{t('tasks.planning')}</h3>
+            <div className="ap-row-2">
+              <DateField
+                label={t('tasks.start')}
+                value={value.startDate}
+                clearLabel={t('tasks.start.clear')}
+                onChange={(startDate) => set({ startDate })}
+              />
+              <DateField
+                label={t('tasks.due')}
+                value={value.dueDate}
+                min={value.startDate ?? undefined}
+                clearLabel={t('tasks.due.clear')}
+                invalid={reversed}
+                onChange={(dueDate) => set({ dueDate })}
+              />
+            </div>
+            {reversed && (
+              <p className="ap-error" role="alert">
+                {t('tasks.due.beforeStart')}
+              </p>
+            )}
+            <fieldset className="ap-field ap-estimate">
+              <legend className="ap-field__label">{t('tasks.estimate')}</legend>
+              <label className="ap-estimate__part">
                 <input
                   className="ap-input"
-                  type="date"
-                  value={value.dueDate ?? ''}
-                  onChange={(e) => set({ dueDate: e.target.value || null })}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={999}
+                  value={hours}
+                  placeholder="0"
+                  aria-label={t('tasks.estimate.hours')}
+                  onChange={(e) => setEstimate(Number(e.target.value) || 0, Number(minutes) || 0)}
                 />
-                {value.dueDate && (
-                  <button
-                    type="button"
-                    className="ap-iconbtn"
-                    aria-label={t('tasks.due.clear')}
-                    onClick={() => set({ dueDate: null })}
-                  >
-                    <IonIcon icon={closeOutline} aria-hidden />
-                  </button>
-                )}
-              </span>
-            </label>
+                <span aria-hidden>h</span>
+              </label>
+              <label className="ap-estimate__part">
+                <input
+                  className="ap-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={59}
+                  step={5}
+                  value={minutes}
+                  placeholder="0"
+                  aria-label={t('tasks.estimate.minutes')}
+                  onChange={(e) =>
+                    setEstimate(Number(hours) || 0, Math.min(59, Number(e.target.value) || 0))
+                  }
+                />
+                <span aria-hidden>min</span>
+              </label>
+            </fieldset>
           </section>
+
+          <PlacePicker
+            label={t('tasks.place')}
+            value={value.placeId}
+            onChange={(placeId) => set({ placeId })}
+          />
 
           <section className="ap-group">
             <h3 className="ap-group__label">{t('tasks.subtasks')}</h3>
@@ -398,5 +460,41 @@ export function TaskFormPage() {
         </form>
       </IonContent>
     </IonPage>
+  );
+}
+
+/** Optional date with a clear button. */
+function DateField(props: {
+  label: string;
+  value: string | null;
+  min?: string;
+  clearLabel: string;
+  invalid?: boolean;
+  onChange(value: string | null): void;
+}) {
+  return (
+    <label className="ap-field">
+      <span className="ap-field__label">{props.label}</span>
+      <span className="ap-due">
+        <input
+          className="ap-input"
+          type="date"
+          value={props.value ?? ''}
+          min={props.min}
+          aria-invalid={props.invalid}
+          onChange={(e) => props.onChange(e.target.value || null)}
+        />
+        {props.value && (
+          <button
+            type="button"
+            className="ap-iconbtn"
+            aria-label={props.clearLabel}
+            onClick={() => props.onChange(null)}
+          >
+            <IonIcon icon={closeOutline} aria-hidden />
+          </button>
+        )}
+      </span>
+    </label>
   );
 }

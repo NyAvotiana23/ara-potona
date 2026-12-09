@@ -1,4 +1,5 @@
 import { getDb, transaction, type Db, type SqlValue } from '@/infrastructure/database/db';
+import { AppError } from '@/shared/errors';
 import type { LocalDate, Task, TaskPriority, TaskStatus } from '@/shared/types/models';
 
 export const STATUSES: TaskStatus[] = ['todo', 'in_progress', 'done'];
@@ -24,7 +25,9 @@ export interface TaskCard {
   title: string;
   status: TaskStatus;
   priority: TaskPriority;
+  startDate: LocalDate | null;
   dueDate: LocalDate | null;
+  estimatedMinutes: number | null;
   memoryId: string | null;
   subtasks: number;
   subtasksDone: number;
@@ -43,7 +46,11 @@ export interface TaskInput {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  startDate: LocalDate | null;
+  /** Deadline (échéance); not before startDate. */
   dueDate: LocalDate | null;
+  estimatedMinutes: number | null;
+  placeId: string | null;
   memoryId: string | null;
   tags: string[];
   /** Final ordered list; sub-tasks missing from it are deleted. */
@@ -63,11 +70,45 @@ interface TaskRow {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  start_date: string | null;
   due_date: string | null;
+  estimated_minutes: number | null;
+  place_id: string | null;
   completed_at: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
+}
+
+const toCard = (
+  r: TaskRow & { n_sub: number; n_done: number; tag_names: string | null },
+): TaskCard => ({
+  id: r.id,
+  title: r.title,
+  status: r.status,
+  priority: r.priority,
+  startDate: r.start_date,
+  dueDate: r.due_date,
+  estimatedMinutes: r.estimated_minutes,
+  memoryId: r.memory_id,
+  subtasks: r.n_sub,
+  subtasksDone: r.n_done,
+  tags: r.tag_names ? r.tag_names.split('\u001f').sort() : [],
+});
+
+const CARD_COLUMNS = `t.*,
+  (SELECT COUNT(*) FROM tasks s WHERE s.parent_task_id = t.id) AS n_sub,
+  (SELECT COUNT(*) FROM tasks s WHERE s.parent_task_id = t.id AND s.status = 'done') AS n_done,
+  (SELECT group_concat(g.name, char(31)) FROM task_tags tt JOIN tags g ON g.id = tt.tag_id
+   WHERE tt.task_id = t.id) AS tag_names`;
+
+/** A missing or reversed range is stored as given by the one date that makes sense. */
+function dates(input: Pick<TaskInput, 'startDate' | 'dueDate'>) {
+  const { startDate, dueDate } = input;
+  if (startDate && dueDate && dueDate < startDate) {
+    throw new AppError('validation', 'Due date before start date');
+  }
+  return [startDate, dueDate];
 }
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -193,26 +234,29 @@ export function tasksRepository(db: Db = getDb()) {
       const rows = await db.query<
         TaskRow & { n_sub: number; n_done: number; tag_names: string | null }
       >(
-        `SELECT t.*,
-           (SELECT COUNT(*) FROM tasks s WHERE s.parent_task_id = t.id) AS n_sub,
-           (SELECT COUNT(*) FROM tasks s WHERE s.parent_task_id = t.id AND s.status = 'done') AS n_done,
-           (SELECT group_concat(g.name, char(31)) FROM task_tags tt JOIN tags g ON g.id = tt.tag_id
-            WHERE tt.task_id = t.id) AS tag_names
-         FROM tasks t WHERE ${parts.join(' AND ')}
+        `SELECT ${CARD_COLUMNS} FROM tasks t WHERE ${parts.join(' AND ')}
          ORDER BY t.sort_order, t.created_at`,
         params,
       );
-      return rows.map((r) => ({
-        id: r.id,
-        title: r.title,
-        status: r.status,
-        priority: r.priority,
-        dueDate: r.due_date,
-        memoryId: r.memory_id,
-        subtasks: r.n_sub,
-        subtasksDone: r.n_done,
-        tags: r.tag_names ? r.tag_names.split('\u001f').sort() : [],
-      }));
+      return rows.map(toCard);
+    },
+
+    /**
+     * Top-level tasks planned between `from` and `to` (inclusive), for the calendar. A task spans
+     * its start to its due date; with only one of them it sits on that day.
+     */
+    async between(from: LocalDate, to: LocalDate): Promise<TaskCard[]> {
+      const rows = await db.query<
+        TaskRow & { n_sub: number; n_done: number; tag_names: string | null }
+      >(
+        `SELECT ${CARD_COLUMNS} FROM tasks t
+         WHERE t.parent_task_id IS NULL
+           AND COALESCE(t.start_date, t.due_date) <= ?
+           AND COALESCE(t.due_date, t.start_date) >= ?
+         ORDER BY t.status = 'done', COALESCE(t.due_date, t.start_date), t.sort_order`,
+        [to, from],
+      );
+      return rows.map(toCard);
     },
 
     async get(id: string): Promise<TaskDetail | null> {
@@ -235,7 +279,10 @@ export function tasksRepository(db: Db = getDb()) {
         description: r.description,
         status: r.status,
         priority: r.priority,
+        startDate: r.start_date,
         dueDate: r.due_date,
+        estimatedMinutes: r.estimated_minutes,
+        placeId: r.place_id,
         completedAt: r.completed_at,
         sortOrder: r.sort_order,
         createdAt: r.created_at,
@@ -246,10 +293,12 @@ export function tasksRepository(db: Db = getDb()) {
     },
 
     /** Tasks linked to a memory (PRD 4.5.4), shown on the memory. */
-    forMemory(memoryId: string): Promise<{ id: string; title: string }[]> {
-      return db.query('SELECT id, title FROM tasks WHERE memory_id = ? ORDER BY created_at', [
-        memoryId,
-      ]);
+    forMemory(memoryId: string): Promise<{ id: string; title: string; status: TaskStatus }[]> {
+      return db.query(
+        `SELECT id, title, status FROM tasks WHERE memory_id = ? AND parent_task_id IS NULL
+         ORDER BY status = 'done', created_at`,
+        [memoryId],
+      );
     },
 
     /** Tag names used by tasks, for suggestions and the filter row. */
@@ -266,8 +315,9 @@ export function tasksRepository(db: Db = getDb()) {
         const id = crypto.randomUUID();
         const now = new Date().toISOString();
         await db.run(
-          `INSERT INTO tasks (id, memory_id, title, description, status, priority, due_date,
-             sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+          `INSERT INTO tasks (id, memory_id, title, description, status, priority, start_date,
+             due_date, estimated_minutes, place_id, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
           [
             id,
             input.memoryId,
@@ -275,7 +325,9 @@ export function tasksRepository(db: Db = getDb()) {
             clean(input.description),
             input.status,
             input.priority,
-            input.dueDate,
+            ...dates(input),
+            input.estimatedMinutes,
+            input.placeId,
             now,
             now,
           ],
@@ -300,14 +352,16 @@ export function tasksRepository(db: Db = getDb()) {
           [id],
         );
         await db.run(
-          `UPDATE tasks SET memory_id = ?, title = ?, description = ?, priority = ?, due_date = ?,
-             updated_at = ? WHERE id = ?`,
+          `UPDATE tasks SET memory_id = ?, title = ?, description = ?, priority = ?, start_date = ?,
+             due_date = ?, estimated_minutes = ?, place_id = ?, updated_at = ? WHERE id = ?`,
           [
             input.memoryId,
             input.title.trim(),
             clean(input.description),
             input.priority,
-            input.dueDate,
+            ...dates(input),
+            input.estimatedMinutes,
+            input.placeId,
             now,
             id,
           ],

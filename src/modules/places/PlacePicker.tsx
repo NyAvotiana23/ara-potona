@@ -8,9 +8,17 @@ import {
   IonSpinner,
   IonTitle,
   IonToolbar,
+  useIonRouter,
   useIonToast,
+  useIonViewWillEnter,
 } from '@ionic/react';
-import { addOutline, closeOutline, locateOutline, locationOutline } from 'ionicons/icons';
+import {
+  addOutline,
+  closeOutline,
+  createOutline,
+  locateOutline,
+  locationOutline,
+} from 'ionicons/icons';
 import { useState } from 'react';
 import { getCurrentPosition } from '@/infrastructure/native';
 import { reportError } from '@/shared/errors';
@@ -18,12 +26,37 @@ import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { placesRepository } from './placesRepository';
 
-/** Memory form field: pick a saved place, or create one by name without leaving the form. */
-export function PlacePicker(props: { value: string | null; onChange(id: string | null): void }) {
+const PICKED = 'ap.pickedPlace';
+
+/** Called by the place form when it was opened from a picker: hands the new place back. */
+export function handPickedPlace(id: string): void {
+  sessionStorage.setItem(PICKED, id);
+}
+
+/** In the page holding a PlacePicker: receives the place created in the full place form. */
+export function usePickedPlace(onPick: (id: string) => void): void {
+  useIonViewWillEnter(() => {
+    const id = sessionStorage.getItem(PICKED);
+    if (!id) return;
+    sessionStorage.removeItem(PICKED);
+    onPick(id);
+  });
+}
+
+/**
+ * Place field of the memory and task forms: pick a saved place, create one by name on the spot, or
+ * open the full place form; the place saved there comes back selected (usePickedPlace).
+ */
+export function PlacePicker(props: {
+  value: string | null;
+  onChange(id: string | null): void;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast] = useIonToast();
+  const router = useIonRouter();
   const { data: places = [] } = useQuery(() => placesRepository().list(), []);
   const selected = places.find((p) => p.id === props.value);
 
@@ -69,7 +102,7 @@ export function PlacePicker(props: { value: string | null; onChange(id: string |
 
   return (
     <section className="ap-group">
-      <h3 className="ap-group__label">{t('form.place')}</h3>
+      <h3 className="ap-group__label">{props.label ?? t('form.place')}</h3>
       {selected ? (
         <div className="ap-placefield">
           <IonIcon icon={locationOutline} aria-hidden />
@@ -143,6 +176,18 @@ export function PlacePicker(props: { value: string | null; onChange(id: string |
                 </button>
               </div>
             )}
+            <button
+              type="button"
+              className="ap-link ap-picker__full"
+              onClick={() => {
+                setOpen(false);
+                router.push(`/places/new?pick=1&name=${encodeURIComponent(query.trim())}`);
+                setQuery('');
+              }}
+            >
+              <IonIcon icon={createOutline} aria-hidden />
+              {t('places.create.full')}
+            </button>
             {matches.length > 0 ? (
               <ul className="ap-catlist ap-catlist--flush">
                 {matches.map((p) => (

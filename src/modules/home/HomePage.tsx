@@ -6,19 +6,24 @@ import {
   heart,
   locationOutline,
   notificationsOutline,
+  refreshOutline,
   sparklesOutline,
   sunnyOutline,
 } from 'ionicons/icons';
+import { useEffect, useState } from 'react';
 import { notificationPermission, requestNotificationPermission } from '@/infrastructure/native';
 import { useCategories } from '@/modules/categories/useCategories';
 import { memoriesRepository } from '@/modules/memories/memoriesRepository';
 import { memoryHeadline, Timeline } from '@/modules/memories/MemoryViews';
 import { QuoteActions, QuoteBody } from '@/modules/quotes/QuotesPage';
 import { QUOTE_ON_HOME, quotesRepository } from '@/modules/quotes/quotesRepository';
+import { profileRepository } from '@/modules/settings/profile';
 import { settingsRepository } from '@/modules/settings/settingsRepository';
 import { tasksRepository } from '@/modules/tasks/tasksRepository';
+import { Avatar } from '@/shared/Avatar';
 import { AddMemoryFab, AppLink, EmptyState, PageLayout } from '@/shared/components';
 import { formatLongDate, formatShortDate, toLocalDate } from '@/shared/dates';
+import { reportError } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 
@@ -27,13 +32,26 @@ export function HomePage() {
   const today = toLocalDate(new Date());
   const [toast] = useIonToast();
   const categories = useCategories();
+  // Re-checked every minute: with a short frequency the quote changes while the app is open.
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setMinute((n) => n + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
   const quote = useQuery(
     async () =>
-      (await settingsRepository().get(QUOTE_ON_HOME, true))
-        ? quotesRepository().today(today)
-        : null,
-    [today],
+      (await settingsRepository().get(QUOTE_ON_HOME, true)) ? quotesRepository().current() : null,
+    [today, minute],
   );
+
+  async function nextQuote() {
+    try {
+      await quotesRepository().next();
+      invalidate();
+    } catch (error) {
+      reportError(error);
+    }
+  }
   const recent = useQuery(() => memoriesRepository().list({}, 5), []);
   const favorites = useQuery(() => memoriesRepository().list({ favoritesOnly: true }, 6), []);
   const todayCount = useQuery(
@@ -41,6 +59,7 @@ export function HomePage() {
     [today],
   );
   const tasks = useQuery(() => tasksRepository().important(today), [today]);
+  const name = useQuery(() => profileRepository().name(), []);
   const askNotif = useQuery(async () => {
     const dismissed = await settingsRepository().get('notif.asked', false);
     return !dismissed && (await notificationPermission()) === 'prompt';
@@ -63,7 +82,13 @@ export function HomePage() {
     <PageLayout title={t('app.name')} fab={<AddMemoryFab />}>
       <div className="ap-home">
         <header className="ap-home__hello">
-          <h1>{t(hour >= 18 ? 'home.hello.evening' : 'home.hello.day')}</h1>
+          <AppLink href="/profile" className="ap-home__me" aria-label={t('tab.profile')}>
+            <Avatar seed={name.data ?? ''} size={44} />
+          </AppLink>
+          <h1>
+            {t(hour >= 18 ? 'home.hello.evening' : 'home.hello.day')}
+            {name.data ? `, ${name.data}` : ''}
+          </h1>
           <p>
             {formatLongDate(today)}
             {todayCount.data ? ` · ${tp('home.today', todayCount.data)}` : ''}
@@ -77,7 +102,17 @@ export function HomePage() {
               <AppLink href="/quotes" className="ap-link">
                 {t('quotes.title')}
               </AppLink>
-              <QuoteActions quote={quote.data} />
+              <span className="ap-quote__tools">
+                <button
+                  type="button"
+                  className="ap-iconbtn"
+                  aria-label={t('quotes.next')}
+                  onClick={() => void nextQuote()}
+                >
+                  <IonIcon icon={refreshOutline} aria-hidden />
+                </button>
+                <QuoteActions quote={quote.data} />
+              </span>
             </span>
           </section>
         )}

@@ -15,14 +15,15 @@ import {
 import * as L from 'leaflet';
 import { closeOutline, imageOutline, locateOutline } from 'ionicons/icons';
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { deleteFiles, importCover } from '@/infrastructure/media';
 import { getCurrentPosition, pickPhoto } from '@/infrastructure/native';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { MediaImage } from '@/shared/MediaImage';
 import { invalidate } from '@/shared/useQuery';
-import { createMap, placeIcon } from './mapKit';
+import { createMap, DEFAULT_CENTER, placeIcon } from './mapKit';
+import { handPickedPlace } from './PlacePicker';
 import { placesRepository, type Importance, type PlaceInput } from './placesRepository';
 
 const blank: PlaceInput = {
@@ -65,10 +66,16 @@ export function ImportancePicker(props: { value: Importance; onChange(v: Importa
 
 export function PlaceFormPage() {
   const { id } = useParams<{ id: string }>();
+  const params = new URLSearchParams(useLocation().search);
+  // Opened from a memory/task place picker: go back there with this place chosen.
+  const pick = params.get('pick') === '1';
   const router = useIonRouter();
   const [toast] = useIonToast();
   const [alert] = useIonAlert();
-  const [value, setValue] = useState<PlaceInput>(blank);
+  const [value, setValue] = useState<PlaceInput>(() => ({
+    ...blank,
+    name: params.get('name')?.slice(0, 120) ?? '',
+  }));
   const [initialCover, setInitialCover] = useState<string | null>(null);
   const [nameError, setNameError] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -105,7 +112,7 @@ export function PlaceFormPage() {
   useEffect(() => {
     if (!mapEl.current) return;
     const m = createMap(mapEl.current);
-    m.setView([20, 10], 2);
+    m.setView(DEFAULT_CENTER, 12);
     m.on('click', (e: L.LeafletMouseEvent) =>
       set({
         latitude: Number(e.latlng.lat.toFixed(6)),
@@ -179,7 +186,10 @@ export function PlaceFormPage() {
       } else {
         const newId = await repo.create(value);
         invalidate();
-        router.push(`/places/${newId}`, 'forward', 'replace');
+        if (pick) {
+          handPickedPlace(newId);
+          router.goBack();
+        } else router.push(`/places/${newId}`, 'forward', 'replace');
       }
     } catch (error) {
       reportError(error);
@@ -201,10 +211,18 @@ export function PlaceFormPage() {
           header: t('places.duplicate.title'),
           message: t('places.duplicate.body', { name: twin.name }),
           buttons: [
-            {
-              text: t('places.duplicate.open'),
-              handler: () => router.push(`/places/${twin.id}`, 'forward', 'replace'),
-            },
+            pick
+              ? {
+                  text: t('places.duplicate.use'),
+                  handler: () => {
+                    handPickedPlace(twin.id);
+                    router.goBack();
+                  },
+                }
+              : {
+                  text: t('places.duplicate.open'),
+                  handler: () => router.push(`/places/${twin.id}`, 'forward', 'replace'),
+                },
             { text: t('places.duplicate.create'), handler: () => void persist() },
           ],
         });

@@ -1,6 +1,6 @@
 import { getDb, transaction, type Db, type SqlValue } from '@/infrastructure/database/db';
 import { AppError } from '@/shared/errors';
-import type { LocalDate, LocalTime, Media, Memory, Tag } from '@/shared/types/models';
+import type { LocalDate, LocalTime, Media, MediaType, Memory, Tag } from '@/shared/types/models';
 
 export interface MemoryFilters {
   text?: string;
@@ -37,6 +37,11 @@ export interface PhotoFile {
   sizeBytes: number | null;
 }
 
+/** A video already written to private storage; its thumbnail is a poster frame. */
+export interface VideoFile extends PhotoFile {
+  durationMs: number | null;
+}
+
 /** A voice recording already written to private storage (PRD 4.1.7). */
 export interface AudioFile {
   id: string;
@@ -59,6 +64,8 @@ export interface MemoryInput {
   tags: string[];
   /** Final ordered photo list; photos missing from it are unlinked. */
   photos: PhotoFile[];
+  /** Final ordered video list; same rule as photos. */
+  videos: VideoFile[];
   /** Final ordered recording list; same rule as photos. */
   audios: AudioFile[];
 }
@@ -75,11 +82,15 @@ export interface CalendarDay {
   hasFavorite: boolean;
 }
 
+/** A photo or a video of the gallery. */
 export interface GalleryPhoto {
   mediaId: string;
   memoryId: string;
+  type: 'photo' | 'video';
   filePath: string;
   thumbnailPath: string | null;
+  mimeType: string;
+  durationMs: number | null;
   localDate: LocalDate;
 }
 
@@ -144,7 +155,7 @@ interface MemoryRow {
 interface MediaRow {
   id: string;
   memory_id: string;
-  type: 'photo' | 'audio';
+  type: MediaType;
   file_path: string;
   thumbnail_path: string | null;
   mime_type: string;
@@ -199,8 +210,8 @@ export function memoriesRepository(db: Db = getDb()) {
   /** Returns file paths of media that were unlinked, so the caller can delete the files. */
   async function syncMedia(
     memoryId: string,
-    type: 'photo' | 'audio',
-    files: (PhotoFile | AudioFile)[],
+    type: MediaType,
+    files: (PhotoFile | VideoFile | AudioFile)[],
     now: string,
   ) {
     const existing = await db.query<MediaRow>(
@@ -239,6 +250,7 @@ export function memoriesRepository(db: Db = getDb()) {
 
   const syncAll = async (id: string, input: MemoryInput, now: string) => [
     ...(await syncMedia(id, 'photo', input.photos, now)),
+    ...(await syncMedia(id, 'video', input.videos, now)),
     ...(await syncMedia(id, 'audio', input.audios, now)),
   ];
 
@@ -262,9 +274,11 @@ export function memoriesRepository(db: Db = getDb()) {
       }>(
         `SELECT m.id, m.title, substr(m.description, 1, 240) AS description, m.category_id,
                 m.local_date, m.local_time, m.is_favorite, m.importance, p.name AS place_name,
-                (SELECT COUNT(*) FROM media x WHERE x.memory_id = m.id AND x.type = 'photo') AS photo_count,
+                (SELECT COUNT(*) FROM media x WHERE x.memory_id = m.id
+                   AND x.type IN ('photo', 'video')) AS photo_count,
                 (SELECT COALESCE(x.thumbnail_path, x.file_path) FROM media x
-                   WHERE x.memory_id = m.id AND x.type = 'photo' ORDER BY x.sort_order LIMIT 1) AS cover_thumb
+                   WHERE x.memory_id = m.id AND (x.type = 'photo' OR x.thumbnail_path IS NOT NULL)
+                   ORDER BY x.type = 'video', x.sort_order LIMIT 1) AS cover_thumb
          FROM memories m
          JOIN categories c ON c.id = m.category_id
          LEFT JOIN places p ON p.id = m.place_id
@@ -443,24 +457,31 @@ export function memoriesRepository(db: Db = getDb()) {
       const rows = await db.query<{
         id: string;
         memory_id: string;
+        type: 'photo' | 'video';
         file_path: string;
         thumbnail_path: string | null;
+        mime_type: string;
+        duration_ms: number | null;
         local_date: string;
       }>(
-        `SELECT x.id, x.memory_id, x.file_path, x.thumbnail_path, m.local_date
+        `SELECT x.id, x.memory_id, x.type, x.file_path, x.thumbnail_path, x.mime_type,
+                x.duration_ms, m.local_date
          FROM media x
          JOIN memories m ON m.id = x.memory_id
          JOIN categories c ON c.id = m.category_id
          LEFT JOIN places p ON p.id = m.place_id
-         WHERE x.type = 'photo' AND ${w.sql}
-         ORDER BY m.local_date DESC, m.local_time DESC, x.sort_order`,
+         WHERE x.type IN ('photo', 'video') AND ${w.sql}
+         ORDER BY m.local_date DESC, m.local_time DESC, x.type = 'video', x.sort_order`,
         w.params,
       );
       return rows.map((r) => ({
         mediaId: r.id,
         memoryId: r.memory_id,
+        type: r.type,
         filePath: r.file_path,
         thumbnailPath: r.thumbnail_path,
+        mimeType: r.mime_type,
+        durationMs: r.duration_ms,
         localDate: r.local_date,
       }));
     },

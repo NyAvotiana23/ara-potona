@@ -9,8 +9,8 @@ const config: CapacitorConfig = {
       androidIsEncryption: true, // SQLCipher, key in Keystore-backed storage (capacitorDb.ts)
     },
     LocalNotifications: {
-      smallIcon: 'ic_stat_icon_config_sample',
-      iconColor: '#FF7A59',
+      smallIcon: 'ic_stat_ara', // android/app/src/main/res/drawable/ic_stat_ara.xml
+      iconColor: '#2f47ad',
     },
   },
 };

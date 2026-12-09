@@ -26,6 +26,7 @@ const input = (categoryId: string, over: Partial<MemoryInput> = {}): MemoryInput
   importance: null,
   tags: [],
   photos: [],
+  videos: [],
   audios: [],
   ...over,
 });
@@ -74,9 +75,9 @@ describe('quotes', () => {
     const all = await q.list();
     expect(all.length).toBeGreaterThan(20);
 
-    const a = await q.today('2026-12-01');
-    expect((await q.today('2026-12-01'))?.id).toBe(a?.id);
-    expect((await q.today('2026-12-02'))?.id).not.toBe(a?.id);
+    const a = await q.current(new Date(2026, 11, 1, 9));
+    expect((await q.current(new Date(2026, 11, 1, 20)))?.id).toBe(a?.id);
+    expect((await q.current(new Date(2026, 11, 2, 9)))?.id).not.toBe(a?.id);
 
     await q.setFavorite(a!.id, true);
     await q.setFavorite(a!.id, true);

@@ -1,11 +1,11 @@
 import { IonIcon } from '@ionic/react';
-import { heart } from 'ionicons/icons';
+import { checkmark, heart } from 'ionicons/icons';
 import type { CategoryWithCount } from '@/modules/categories/categoriesRepository';
 import { CategoryIcon, catStyle } from '@/modules/categories/CategoryIcon';
 import { AppLink } from '@/shared/components';
 import { dayName, dayOfMonth, formatMonthYear, formatShortDate } from '@/shared/dates';
 import { t, tp } from '@/shared/i18n';
-import { MediaImage } from '@/shared/MediaImage';
+import { MediaImage, MediaThumb } from '@/shared/MediaImage';
 import type { GalleryPhoto, MemoryListItem } from './memoriesRepository';
 
 type Categories = Map<string, CategoryWithCount>;
@@ -139,9 +139,16 @@ export function CategoryGroups(props: {
   );
 }
 
-export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
+/** Photos and videos by month. With `selection`, cells toggle instead of opening the memory. */
+export function Gallery({
+  photos,
+  selection,
+}: {
+  photos: GalleryPhoto[];
+  selection?: { ids: Set<string>; toggle(id: string): void };
+}) {
   return (
-    <div className="ap-gallery">
+    <div className="ap-gallery" data-selecting={Boolean(selection)}>
       {groupBy(photos, (p) => p.localDate.slice(0, 7)).map(([month, list]) => (
         <section key={month} aria-label={formatMonthYear(`${month}-01`)}>
           <h2 className="ap-gallery__month">
@@ -149,15 +156,33 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
             <span className="ap-gallery__count">{tp('memories.photos', list.length)}</span>
           </h2>
           <div className="ap-gallery__grid">
-            {list.map((p) => (
-              <AppLink
-                key={p.mediaId}
-                href={`/memories/${p.memoryId}`}
-                className="ap-gallery__cell"
-              >
-                <MediaImage path={p.thumbnailPath ?? p.filePath} />
-              </AppLink>
-            ))}
+            {list.map((p) =>
+              selection ? (
+                <button
+                  key={p.mediaId}
+                  type="button"
+                  className="ap-gallery__cell"
+                  aria-pressed={selection.ids.has(p.mediaId)}
+                  aria-label={t(p.type === 'video' ? 'gallery.video' : 'gallery.photo', {
+                    date: formatShortDate(p.localDate),
+                  })}
+                  onClick={() => selection.toggle(p.mediaId)}
+                >
+                  <MediaThumb media={p} />
+                  <span className="ap-gallery__check" aria-hidden>
+                    <IonIcon icon={checkmark} />
+                  </span>
+                </button>
+              ) : (
+                <AppLink
+                  key={p.mediaId}
+                  href={`/memories/${p.memoryId}`}
+                  className="ap-gallery__cell"
+                >
+                  <MediaThumb media={p} />
+                </AppLink>
+              ),
+            )}
           </div>
         </section>
       ))}

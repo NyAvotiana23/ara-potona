@@ -13,8 +13,12 @@ import {
   useIonToast,
 } from '@ionic/react';
 import {
+  addOutline,
+  checkmarkCircle,
   closeOutline,
   createOutline,
+  downloadOutline,
+  ellipseOutline,
   documentTextOutline,
   heart,
   heartOutline,
@@ -31,7 +35,7 @@ import { AppLink, EmptyState } from '@/shared/components';
 import { formatLongDate } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
-import { MediaImage } from '@/shared/MediaImage';
+import { MediaImage, MediaVideo } from '@/shared/MediaImage';
 import type { Media } from '@/shared/types/models';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { tasksRepository } from '@/modules/tasks/tasksRepository';
@@ -39,6 +43,7 @@ import { memoriesRepository } from './memoriesRepository';
 import { RemindersSection } from '@/modules/reminders/RemindersSection';
 import { AudioClip } from './Audio';
 import { memoryHeadline } from './MemoryViews';
+import { useSaveToDevice } from './useSaveToDevice';
 
 export function MemoryDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -57,6 +62,9 @@ export function MemoryDetailPage() {
 
   const category = memory ? byId.get(memory.categoryId) : undefined;
   const photos = memory?.media.filter((m) => m.type === 'photo') ?? [];
+  // Hero order: photos first, then videos, as in the form.
+  const visuals = [...photos, ...(memory?.media.filter((m) => m.type === 'video') ?? [])];
+  const saveToDevice = useSaveToDevice();
   const audios = memory?.media.filter((m) => m.type === 'audio') ?? [];
 
   async function toggleFavorite() {
@@ -110,6 +118,18 @@ export function MemoryDetailPage() {
               >
                 <IonIcon slot="icon-only" icon={memory.isFavorite ? heart : heartOutline} />
               </IonButton>
+              {memory.media.length > 0 && (
+                <IonButton
+                  onClick={() =>
+                    void saveToDevice(
+                      memory.media.map((m) => ({ ...m, localDate: memory.localDate })),
+                    )
+                  }
+                  aria-label={t('deviceSave.memory')}
+                >
+                  <IonIcon slot="icon-only" icon={downloadOutline} />
+                </IonButton>
+              )}
               <IonButton routerLink={`/memories/${id}/edit`} aria-label={t('action.edit')}>
                 <IonIcon slot="icon-only" icon={createOutline} />
               </IonButton>
@@ -131,7 +151,7 @@ export function MemoryDetailPage() {
           )
         ) : (
           <article className="ap-detail" style={catStyle(category?.color ?? '#888')}>
-            {photos.length > 0 && (
+            {visuals.length > 0 && (
               <div className="ap-hero">
                 <div
                   className="ap-hero__track"
@@ -140,21 +160,32 @@ export function MemoryDetailPage() {
                     setSlide(Math.round(el.scrollLeft / el.clientWidth));
                   }}
                 >
-                  {photos.map((p, i) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className="ap-hero__slide"
-                      aria-label={t('detail.photo', { i: i + 1, n: photos.length })}
-                      onClick={() => setViewerAt(i)}
-                    >
-                      <MediaImage path={p.filePath} />
-                    </button>
-                  ))}
+                  {visuals.map((p, i) =>
+                    p.type === 'video' ? (
+                      <div key={p.id} className="ap-hero__slide ap-hero__slide--video">
+                        <MediaVideo
+                          path={p.filePath}
+                          mimeType={p.mimeType}
+                          poster={p.thumbnailPath}
+                          label={t('detail.video', { i: i - photos.length + 1 })}
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="ap-hero__slide"
+                        aria-label={t('detail.photo', { i: i + 1, n: photos.length })}
+                        onClick={() => setViewerAt(i)}
+                      >
+                        <MediaImage path={p.filePath} />
+                      </button>
+                    ),
+                  )}
                 </div>
-                {photos.length > 1 && (
+                {visuals.length > 1 && (
                   <div className="ap-hero__dots" aria-hidden>
-                    {photos.map((p, i) => (
+                    {visuals.map((p, i) => (
                       <span key={p.id} data-on={i === slide} />
                     ))}
                   </div>
@@ -194,7 +225,7 @@ export function MemoryDetailPage() {
                 </div>
               )}
 
-              {(memory.tags.length > 0 || memory.importance || tasks.length > 0) && (
+              {(memory.tags.length > 0 || memory.importance) && (
                 <footer className="ap-detail__facts">
                   {memory.importance && (
                     <div className="ap-fact">
@@ -221,20 +252,36 @@ export function MemoryDetailPage() {
                       </span>
                     </div>
                   )}
-                  {tasks.length > 0 && (
-                    <div className="ap-fact">
-                      <span className="ap-fact__label">{t('tasks.linked')}</span>
-                      <span className="ap-chips ap-chips--wrap">
-                        {tasks.map((task) => (
-                          <AppLink key={task.id} href={`/tasks/${task.id}`} className="ap-chip">
-                            {task.title}
-                          </AppLink>
-                        ))}
-                      </span>
-                    </div>
-                  )}
                 </footer>
               )}
+              <section className="ap-linked" aria-labelledby="linked-tasks">
+                <h2 id="linked-tasks" className="ap-linked__title">
+                  {t('tasks.linked')}
+                </h2>
+                {tasks.length > 0 && (
+                  <ul className="ap-card ap-tasklist">
+                    {tasks.map((task) => (
+                      <li key={task.id}>
+                        <AppLink
+                          href={`/tasks/${task.id}`}
+                          className="ap-tasklist__row"
+                          data-done={task.status === 'done'}
+                        >
+                          <IonIcon
+                            icon={task.status === 'done' ? checkmarkCircle : ellipseOutline}
+                            aria-label={t(`tasks.status.${task.status}`)}
+                          />
+                          <span>{task.title}</span>
+                        </AppLink>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <AppLink href={`/tasks/new?memory=${memory.id}`} className="ap-link">
+                  <IonIcon icon={addOutline} aria-hidden />
+                  {t('tasks.addForMemory')}
+                </AppLink>
+              </section>
               <RemindersSection memoryId={memory.id} />
             </div>
           </article>

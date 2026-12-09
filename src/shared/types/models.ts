@@ -56,7 +56,7 @@ export interface Memory extends Timestamps {
   isHidden: boolean;
 }
 
-export type MediaType = 'photo' | 'audio';
+export type MediaType = 'photo' | 'audio' | 'video';
 
 export interface Media {
   id: Uuid;
@@ -64,6 +64,7 @@ export interface Media {
   type: MediaType;
   /** Path relative to the app private data directory. */
   filePath: string;
+  /** JPEG preview: a smaller photo, or a frame of a video. */
   thumbnailPath: string | null;
   mimeType: string;
   sizeBytes: number | null;
@@ -91,7 +92,11 @@ export interface Task extends Timestamps {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  startDate: LocalDate | null;
+  /** Deadline (échéance). */
   dueDate: LocalDate | null;
+  estimatedMinutes: number | null;
+  placeId: Uuid | null;
   completedAt: IsoInstant | null;
   sortOrder: number;
 }
@@ -111,6 +116,7 @@ export interface Quote {
   author: string | null;
   source: string | null;
   pack: string;
+  themes: string[];
 }
 
 export type ReminderTarget = 'memory' | 'task' | 'none';

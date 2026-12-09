@@ -2,7 +2,14 @@ import { Component, type ReactNode } from 'react';
 import { t } from '@/shared/i18n';
 
 export type ErrorCode =
-  'db_init' | 'db_query' | 'validation' | 'not_found' | 'permission_denied' | 'storage' | 'unknown';
+  | 'db_init'
+  | 'db_query'
+  | 'validation'
+  | 'not_found'
+  | 'permission_denied'
+  | 'storage'
+  | 'unsupported'
+  | 'unknown';
 
 export class AppError extends Error {
   constructor(

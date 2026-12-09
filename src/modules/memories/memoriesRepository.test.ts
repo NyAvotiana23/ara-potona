@@ -25,6 +25,7 @@ const input = (over: Partial<MemoryInput> & { categoryId: string }): MemoryInput
   placeId: null,
   tags: [],
   photos: [],
+  videos: [],
   audios: [],
   ...over,
 });

@@ -7,14 +7,10 @@ import { IonIcon, useIonToast } from '@ionic/react';
 import { closeOutline, micOutline, pause, play, stop, trashOutline } from 'ionicons/icons';
 import { useEffect, useRef, useState } from 'react';
 import { mediaSrc, saveRecording } from '@/infrastructure/media';
+import { formatDuration } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import type { AudioFile } from './memoriesRepository';
-
-export function formatDuration(ms: number | null): string {
-  const s = Math.max(0, Math.round((ms ?? 0) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
 
 type Take = { recorder: MediaRecorder; chunks: Blob[]; elapsed: number; since: number | null };
 

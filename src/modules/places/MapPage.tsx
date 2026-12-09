@@ -17,7 +17,15 @@ import { formatShortDate } from '@/shared/dates';
 import { t, tp } from '@/shared/i18n';
 import { MediaImage } from '@/shared/MediaImage';
 import { useQuery } from '@/shared/useQuery';
-import { clusterIcon, createMap, MAX_ZONE_TILES, placeIcon, saveZone, zoneTiles } from './mapKit';
+import {
+  clusterIcon,
+  createMap,
+  DEFAULT_CENTER,
+  MAX_ZONE_TILES,
+  placeIcon,
+  saveZone,
+  zoneTiles,
+} from './mapKit';
 import { placesRepository, type Importance, type PlaceWithStats } from './placesRepository';
 
 export function MapPage() {
@@ -40,7 +48,7 @@ export function MapPage() {
   useEffect(() => {
     if (!el.current) return;
     const m = createMap(el.current, () => setOffline(true));
-    m.setView([20, 10], 2);
+    m.setView(DEFAULT_CENTER, 12);
     m.on('click', () => setSelected(null));
     const cluster = new MarkerClusterGroup({
       showCoverageOnHover: false,
@@ -83,15 +91,11 @@ export function MapPage() {
         } as L.MarkerOptions).on('click', () => setSelected(p.id)),
       );
     }
+    // The map opens on Antananarivo; only a "voir sur la carte" link moves it elsewhere.
     if (!fitted.current && located.length) {
       fitted.current = true;
       const target = located.find((p) => p.id === focus);
       if (target) m.setView([target.latitude!, target.longitude!], 15);
-      else
-        m.fitBounds(L.latLngBounds(located.map((p) => [p.latitude!, p.longitude!])), {
-          padding: [48, 48],
-          maxZoom: 14,
-        });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [places, selected]);

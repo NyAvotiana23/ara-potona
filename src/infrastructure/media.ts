@@ -1,20 +1,26 @@
 /**
- * Photo and audio files in private app storage. Every photo is re-encoded on import: it is resized, and its
+ * Photo, video and audio files in private app storage. Every photo is re-encoded on import: it is resized, and its
  * EXIF block (GPS, device) is dropped, since the database is the source of truth (PRD 4.1.6).
  */
 import { Capacitor } from '@capacitor/core';
 import { Filesystem } from '@capacitor/filesystem';
-import type { AudioFile, PhotoFile } from '@/modules/memories/memoriesRepository';
+import type { AudioFile, PhotoFile, VideoFile } from '@/modules/memories/memoriesRepository';
 import { isNative, MEDIA_DIRECTORY } from './native';
 
 const FULL_MAX = 2560;
 const THUMB_MAX = 480;
 
-async function encode(bitmap: ImageBitmap, max: number, quality: number): Promise<Blob> {
-  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+async function encode(
+  bitmap: ImageBitmap | HTMLVideoElement,
+  max: number,
+  quality: number,
+): Promise<Blob> {
+  const width = 'videoWidth' in bitmap ? bitmap.videoWidth : bitmap.width;
+  const height = 'videoHeight' in bitmap ? bitmap.videoHeight : bitmap.height;
+  const scale = Math.min(1, max / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), 'image/jpeg', quality),
@@ -74,6 +80,82 @@ export async function saveRecording(blob: Blob, durationMs: number): Promise<Aud
   const filePath = `media/audio/${id}.${ext}`;
   await write(filePath, blob);
   return { id, filePath, mimeType, sizeBytes: blob.size, durationMs };
+}
+
+/** Base64 crosses the native bridge in slices, so a long video never sits whole in memory. */
+async function writeChunked(path: string, file: Blob): Promise<void> {
+  const CHUNK = 3 * 1024 * 1024;
+  let at = 0;
+  do {
+    const data = await toBase64(file.slice(at, at + CHUNK));
+    const options = { path, data, directory: MEDIA_DIRECTORY };
+    if (at === 0) await Filesystem.writeFile({ ...options, recursive: true });
+    else await Filesystem.appendFile(options);
+    at += CHUNK;
+  } while (at < file.size);
+}
+
+/** First frame worth showing (0.5 s in) and the duration, read by the WebView itself. */
+function videoPoster(file: Blob): Promise<{ poster: Blob; durationMs: number | null }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    const done = (fn: () => void) => {
+      URL.revokeObjectURL(url);
+      fn();
+    };
+    video.onloadeddata = () => {
+      video.currentTime = Math.min(0.5, (video.duration || 0) / 2);
+    };
+    video.onseeked = () =>
+      void encode(video, THUMB_MAX, 0.78).then(
+        (poster) =>
+          done(() =>
+            resolve({
+              poster,
+              durationMs: Number.isFinite(video.duration)
+                ? Math.round(video.duration * 1000)
+                : null,
+            }),
+          ),
+        (error: unknown) => done(() => reject(error)),
+      );
+    video.onerror = () => done(() => reject(new Error('video')));
+    video.src = url;
+  });
+}
+
+const VIDEO_EXT: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/3gpp': '3gp',
+  'video/quicktime': 'mov',
+};
+
+/** Copies a picked video into private storage, with a JPEG poster as its thumbnail. */
+export async function importVideo(file: File): Promise<VideoFile> {
+  const id = crypto.randomUUID();
+  const mimeType = file.type || 'video/mp4';
+  const filePath = `media/videos/${id}.${VIDEO_EXT[mimeType] ?? 'mp4'}`;
+  await writeChunked(filePath, file);
+  // A codec the WebView cannot decode still imports: it just has no preview.
+  const preview = await videoPoster(file).catch(() => null);
+  let thumbnailPath: string | null = null;
+  if (preview) {
+    thumbnailPath = `media/thumbnails/${id}.jpg`;
+    await write(thumbnailPath, preview.poster);
+  }
+  return {
+    id,
+    filePath,
+    thumbnailPath,
+    mimeType,
+    sizeBytes: file.size,
+    durationMs: preview?.durationMs ?? null,
+  };
 }
 
 /** Best effort: a missing file is already the desired state. */

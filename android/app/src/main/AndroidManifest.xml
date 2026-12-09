@@ -53,6 +53,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Reminders must ring on time: granted at install on Android 13+, no settings screen. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Voice notes, only while the user records (PRD 4.1.7). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

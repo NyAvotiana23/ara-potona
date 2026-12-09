@@ -1,7 +1,7 @@
 {
   "name": "ara-potona",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
     "postinstall": "node -e \"require('fs').mkdirSync('public/assets',{recursive:true});require('fs').copyFileSync('node_modules/sql.js-jeep/dist/sql-wasm.wasm','public/assets/sql-wasm.wasm')\"",
@@ -28,6 +28,8 @@
     "@capacitor/geolocation": "^8.2.5",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
+    "@dicebear/collection": "^9.4.2",
+    "@dicebear/core": "^9.4.3",
     "@fontsource-variable/figtree": "^5.3.1",
     "@hookform/resolvers": "^7.0.7",
     "@ionic/react": "^9.0.12",
