@@ -1,7 +1,7 @@
 {
   "name": "ara-potona",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "postinstall": "node -e \"require('fs').mkdirSync('public/assets',{recursive:true});require('fs').copyFileSync('node_modules/sql.js-jeep/dist/sql-wasm.wasm','public/assets/sql-wasm.wasm')\"",
@@ -19,6 +19,7 @@
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",
     "@aparajita/capacitor-secure-storage": "^8.0.1",
+    "@blobatar/react": "^2.7.0",
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/android": "^8.6.2",
     "@capacitor/app": "^8.0.0",
@@ -28,12 +29,11 @@
     "@capacitor/geolocation": "^8.2.5",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
-    "@dicebear/collection": "^9.4.2",
-    "@dicebear/core": "^9.4.3",
     "@fontsource-variable/figtree": "^5.3.1",
     "@hookform/resolvers": "^7.0.7",
     "@ionic/react": "^9.0.12",
     "@ionic/react-router": "^9.0.12",
+    "blobatar": "^2.7.0",
     "ionicons": "^8.1.0",
     "jeep-sqlite": "^2.8.0",
     "leaflet": "^1.9.4",

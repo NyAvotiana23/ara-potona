@@ -13,7 +13,10 @@ import {
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
+import { profileRepository } from '@/modules/settings/profile';
+import { Avatar } from '@/shared/Avatar';
 import { t } from '@/shared/i18n';
+import { useQuery } from '@/shared/useQuery';
 
 /** Standard screen: header + scrollable content. `back` shows a back button to that route. */
 export function PageLayout(props: {
@@ -21,8 +24,11 @@ export function PageLayout(props: {
   back?: string;
   actions?: ReactNode;
   fab?: ReactNode;
+  /** Hides the header avatar, for the profile page it links to. */
+  hideMe?: boolean;
   children: ReactNode;
 }) {
+  const name = useQuery(() => profileRepository().name(), []);
   return (
     <IonPage>
       <IonHeader translucent>
@@ -33,7 +39,14 @@ export function PageLayout(props: {
             </IonButtons>
           )}
           <IonTitle>{props.title}</IonTitle>
-          {props.actions && <IonButtons slot="end">{props.actions}</IonButtons>}
+          <IonButtons slot="end">
+            {props.actions}
+            {!props.hideMe && (
+              <AppLink href="/profile" className="ap-header-me" aria-label={t('tab.profile')}>
+                <Avatar seed={name.data ?? ''} size={32} />
+              </AppLink>
+            )}
+          </IonButtons>
         </IonToolbar>
       </IonHeader>
       <IonContent fullscreen>

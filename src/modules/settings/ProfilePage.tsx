@@ -86,7 +86,7 @@ export function ProfilePage() {
   }
 
   return (
-    <PageLayout title={t('tab.profile')}>
+    <PageLayout title={t('tab.profile')} hideMe>
       <section className="ap-me">
         <Avatar seed={name.data ?? ''} size={72} />
         <div className="ap-me__text">

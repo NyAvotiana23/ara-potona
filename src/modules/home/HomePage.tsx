@@ -20,7 +20,6 @@ import { QUOTE_ON_HOME, quotesRepository } from '@/modules/quotes/quotesReposito
 import { profileRepository } from '@/modules/settings/profile';
 import { settingsRepository } from '@/modules/settings/settingsRepository';
 import { tasksRepository } from '@/modules/tasks/tasksRepository';
-import { Avatar } from '@/shared/Avatar';
 import { AddMemoryFab, AppLink, EmptyState, PageLayout } from '@/shared/components';
 import { formatLongDate, formatShortDate, toLocalDate } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
@@ -82,9 +81,6 @@ export function HomePage() {
     <PageLayout title={t('app.name')} fab={<AddMemoryFab />}>
       <div className="ap-home">
         <header className="ap-home__hello">
-          <AppLink href="/profile" className="ap-home__me" aria-label={t('tab.profile')}>
-            <Avatar seed={name.data ?? ''} size={44} />
-          </AppLink>
           <h1>
             {t(hour >= 18 ? 'home.hello.evening' : 'home.hello.day')}
             {name.data ? `, ${name.data}` : ''}

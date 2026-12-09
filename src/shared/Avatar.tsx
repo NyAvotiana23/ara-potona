@@ -1,25 +1,20 @@
-import { createAvatar } from '@dicebear/core';
-import { notionists } from '@dicebear/collection';
-import { useMemo } from 'react';
+import { Blobatar } from '@blobatar/react';
+import 'blobatar/motion.css';
 
 /**
- * Avatar drawn locally from a name by DiceBear (MIT; the Notionists style is CC0): the same name
- * always gives the same face, so nothing but the name is stored and no network is needed.
+ * Avatar drawn locally from a name by Blobatar (MIT, © 2026 Alain): the same name always gives
+ * the same face, so nothing but the name is stored and no network is needed. Never use the
+ * optional blobatar.dev HTTP API. Always animated (inline SVG; static under reduced motion): there
+ * is only ever one avatar per screen, and touch has no hover.
  */
 export function Avatar({ seed, size = 48 }: { seed: string; size?: number }) {
-  const src = useMemo(
-    () => createAvatar(notionists, { seed: seed.trim() || 'Ara-Potona' }).toDataUri(),
-    [seed],
-  );
   return (
-    <img
+    <Blobatar
       className="ap-avatar"
-      src={src}
-      width={size}
-      height={size}
-      alt=""
+      name={seed.trim() || 'Ara-Potona'}
+      size={size}
+      animate="always"
       aria-hidden
-      draggable={false}
     />
   );
 }

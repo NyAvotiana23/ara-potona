@@ -3123,16 +3123,12 @@ ion-icon.ap-fav-on {
   white-space: nowrap;
 }
 
-.ap-home__hello {
+.ap-header-me {
   display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 12px;
-  align-items: center;
-}
-
-.ap-home__me {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: 4px;
   border-radius: 50%;
 }
 
