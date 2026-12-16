@@ -26,7 +26,7 @@ import { PlacePicker, usePickedPlace } from '@/modules/places/PlacePicker';
 import { RemindersSection } from '@/modules/reminders/RemindersSection';
 import { AppLink } from '@/shared/components';
 import { addMinutes, formatShortDate, toLocalDateTime } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { reportError, useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { TagsField } from '@/shared/TagsField';
 import type { TaskPriority, TaskStatus } from '@/shared/types/models';
@@ -63,6 +63,7 @@ export function TaskFormPage() {
   const params = new URLSearchParams(useLocation().search);
   const router = useIonRouter();
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const [alert] = useIonAlert();
   const categories = useCategories();
   // "Ajouter une tâche" from a memory or a calendar day starts linked / dated.
@@ -157,8 +158,7 @@ export function TaskFormPage() {
       router.goBack();
       void toast({ message: t(id ? 'tasks.updated' : 'tasks.saved'), duration: 2000 });
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     } finally {
       setSaving(false);
     }
@@ -192,8 +192,7 @@ export function TaskFormPage() {
                 router.goBack();
               })
               .catch((error: unknown) => {
-                reportError(error);
-                void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+                saveFailed(error);
               });
           },
         },

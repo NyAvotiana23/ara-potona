@@ -3,7 +3,6 @@ import type { MessageKey } from './i18n';
 // English mirror of the French dictionary: the type makes a missing key a compile error.
 export const en: Record<MessageKey, string> = {
   'app.name': 'Ara-Potona',
-  'app.tagline': 'Be on time in your own life.',
   'tab.home': 'Home',
   'tab.memories': 'Memories',
   'tab.map': 'Map',
@@ -142,7 +141,6 @@ export const en: Record<MessageKey, string> = {
   'action.close': 'Close',
   'action.done': 'Done',
   'action.clear': 'Clear',
-  'action.back': 'Back',
 
   'memories.search': 'Search',
   'memories.view.timeline': 'Timeline',
@@ -184,7 +182,6 @@ export const en: Record<MessageKey, string> = {
   'form.title': 'Title',
   'form.title.placeholder': 'A title, if you like',
   'form.description.placeholder': 'What happened?',
-  'form.photos': 'Photos',
   'form.photos.camera': 'Take',
   'form.photos.gallery': 'Gallery',
   'form.photos.remove': 'Remove the photo',
@@ -259,7 +256,6 @@ export const en: Record<MessageKey, string> = {
   'detail.deleted': 'Memory deleted',
   'detail.favorite.add': 'Add to favourites',
   'detail.favorite.remove': 'Remove from favourites',
-  'detail.more': 'More actions',
   'detail.at': '{date} at {time}',
   'detail.notFound.title': 'Memory not found',
   'detail.notFound.body': 'It may have been deleted.',
@@ -479,7 +475,8 @@ export const en: Record<MessageKey, string> = {
 
   'export.title': 'Export my data',
   'export.hint': 'A .zip file in Downloads, sorted by date.',
-  'export.done': '{name} is in Downloads / Ara-Potona.',
+  'export.done':
+    '{name} is in Downloads / Ara-Potona. It is not encrypted: if your phone syncs that folder online, move it somewhere safe.',
   'export.failed': 'The export did not finish. Check free space, then try again.',
   'export.period': 'Export a period',
   'export.period.short': 'Memories and reviews from a few days or months.',
@@ -507,6 +504,7 @@ export const en: Record<MessageKey, string> = {
   'import.done.zero': 'Everything was already here: nothing to add.',
   'import.done.one': '{n} memory added.',
   'import.done.other': '{n} memories added.',
+  'import.running': 'Importing… Keep the app open.',
   'import.failed':
     'The import did not finish. Nothing was changed. Check free space, then try again.',
   'import.not_backup':

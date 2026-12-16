@@ -11,7 +11,7 @@ import { CORE_QUOTES } from './quotes';
  * `{ "pack": "stoiciens", "quotes": [{ "id": "1", "text": "…", "author": "…", "source": "…",
  * "themes": ["…"] }] }`. Give each quote a stable `id` so favourites survive a re-import.
  */
-export const quotePackSchema = z.object({
+const quotePackSchema = z.object({
   pack: z
     .string()
     .trim()
@@ -48,7 +48,7 @@ export const LIBRARY_PACKS = ['core', LIBRARY_PACK];
 /** How often the quote changes: every day at a time, or every N minutes. */
 export type QuoteFrequency =
   { every: 'day'; time: LocalTime } | { every: 'minutes'; minutes: number };
-export const DEFAULT_FREQUENCY: QuoteFrequency = { every: 'day', time: '08:00' };
+const DEFAULT_FREQUENCY: QuoteFrequency = { every: 'day', time: '08:00' };
 
 /**
  * Which quotes may be shown. Within a list: any match; between lists: all must hold.
@@ -76,7 +76,7 @@ export function matchesFilters(q: Pick<Quote, 'author' | 'themes'>, f: QuoteFilt
  * Identifies the slot the quote belongs to: it changes when the next quote is due. Minutes are
  * counted on the local clock, so "every 60 minutes" changes on the hour.
  */
-export function quotePeriod(f: QuoteFrequency, now: Date): string {
+function quotePeriod(f: QuoteFrequency, now: Date): string {
   if (f.every === 'minutes') {
     const local = Math.floor(now.getTime() / 60_000) - now.getTimezoneOffset();
     return `m${f.minutes}:${Math.floor(local / Math.max(1, f.minutes))}`;
@@ -91,7 +91,7 @@ export function quotePeriod(f: QuoteFrequency, now: Date): string {
  * Next instants the quote changes, within 30 days, at most `max` (one notification each;
  * re-planned at every launch and resume).
  */
-export function nextQuoteChanges(f: QuoteFrequency, now: Date, max = 60): Date[] {
+function nextQuoteChanges(f: QuoteFrequency, now: Date, max = 60): Date[] {
   const until = now.getTime() + 30 * 86_400_000;
   const out: Date[] = [];
   if (f.every === 'day') {

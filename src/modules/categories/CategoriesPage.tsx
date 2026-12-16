@@ -9,12 +9,11 @@ import {
   IonTitle,
   IonToolbar,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
 import { addOutline, lockClosedOutline, reorderTwoOutline } from 'ionicons/icons';
 import { useState } from 'react';
 import { PageLayout } from '@/shared/components';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t, tp, type MessageKey } from '@/shared/i18n';
 import { invalidate } from '@/shared/useQuery';
 import {
@@ -33,7 +32,7 @@ export function CategoriesPage() {
   const { list } = useCategories();
   const [editing, setEditing] = useState<Editing>(null);
   const [sorting, setSorting] = useState(false);
-  const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
 
   async function move(from: number, to: number, complete: () => void) {
     complete(); // the DOM moves at once; the saved order follows
@@ -44,8 +43,7 @@ export function CategoriesPage() {
       await categoriesRepository().reorder(ids);
       invalidate();
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     }
   }
 
@@ -117,11 +115,10 @@ function CategoryEditor(props: { editing: Editing; others: CategoryWithCount[]; 
   });
   const [error, setError] = useState(false);
   const [alert] = useIonAlert();
-  const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
 
   const fail = (e: unknown) => {
-    reportError(e);
-    void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+    saveFailed(e);
   };
 
   async function save() {

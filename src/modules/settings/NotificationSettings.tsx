@@ -17,7 +17,7 @@ import {
   requestNotificationPermission,
   testNotification,
 } from '@/infrastructure/native';
-import { reportError } from '@/shared/errors';
+import { reportError, useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import type { NotificationKind } from '@/shared/types/models';
 import { invalidate, useQuery } from '@/shared/useQuery';
@@ -28,6 +28,7 @@ const KINDS: NotificationKind[] = ['daily_review', 'quote', 'memory_anniversary'
 /** Each notification type on/off, with its hour when it has one (PRD 4.6). */
 export function NotificationSettings() {
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const { data } = useQuery(
     () => Promise.all(KINDS.map((k) => notificationsRepository().get(k))),
     [],
@@ -70,8 +71,7 @@ export function NotificationSettings() {
         void toast({ message: t('notif.denied'), duration: 4000 });
       } else if (isEnabled) invalidate(); // re-plan now that notifications are allowed
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     }
   }
 

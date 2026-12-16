@@ -89,6 +89,31 @@ describe('backup', () => {
     ]);
   });
 
+  it('never imports a file path outside the media folders', async () => {
+    const source = await freshDb();
+    const id = await addMemory(source, '2026-12-02');
+    const backup = await backupOf(
+      (await buildExport({ name: null, appVersion: '1' }, source)).entries,
+    );
+    const [photo] = backup.tables.media!;
+    const other = {
+      ...photo!,
+      id: 'm2',
+      file_path: 'media/photos/ok.jpg',
+      thumbnail_path: 'media/thumbnails/../../x',
+    };
+    photo!.file_path = '../databases/ara_potonaSQLite.db';
+    backup.tables.media!.push(other);
+
+    const target = await freshDb();
+    await applyImport(backup, target);
+    expect(
+      await target.query('SELECT id, file_path, thumbnail_path FROM media WHERE memory_id = ?', [
+        id,
+      ]),
+    ).toEqual([{ id: 'm2', file_path: 'media/photos/ok.jpg', thumbnail_path: null }]);
+  });
+
   it('refuses a damaged, foreign or newer file', async () => {
     const data = JSON.stringify({
       format: 1,

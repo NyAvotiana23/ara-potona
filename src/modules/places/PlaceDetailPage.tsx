@@ -9,7 +9,6 @@ import {
   IonToolbar,
   useIonAlert,
   useIonRouter,
-  useIonToast,
 } from '@ionic/react';
 import {
   addOutline,
@@ -27,7 +26,7 @@ import { memoriesRepository } from '@/modules/memories/memoriesRepository';
 import { Timeline } from '@/modules/memories/MemoryViews';
 import { AppLink, EmptyState } from '@/shared/components';
 import { toLocalDate } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
 import { MediaImage, MediaThumb } from '@/shared/MediaImage';
 import { invalidate, useQuery } from '@/shared/useQuery';
@@ -48,7 +47,7 @@ export function PlaceDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const router = useIonRouter();
   const [alert] = useIonAlert();
-  const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const categories = useCategories();
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [period, setPeriod] = useState<Period>('all');
@@ -80,8 +79,7 @@ export function PlaceDetailPage() {
                 router.goBack();
               })
               .catch((error: unknown) => {
-                reportError(error);
-                void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+                saveFailed(error);
               });
           },
         },
@@ -95,8 +93,7 @@ export function PlaceDetailPage() {
       await placesRepository().update(place.id, { ...place, importance });
       invalidate();
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     }
   }
 

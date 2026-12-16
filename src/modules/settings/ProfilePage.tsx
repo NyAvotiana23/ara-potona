@@ -9,6 +9,7 @@ import {
   IonSpinner,
   IonToggle,
   useIonAlert,
+  useIonLoading,
   useIonToast,
 } from '@ionic/react';
 import {
@@ -54,6 +55,7 @@ export function ProfilePage() {
   const [busy, setBusy] = useState<'export' | 'album' | 'import' | null>(null);
   const [alert] = useIonAlert();
   const [toast] = useIonToast();
+  const [loading, stopLoading] = useIonLoading();
   const guard = usePinGuard();
 
   async function changeLanguage(next: Locale) {
@@ -106,7 +108,7 @@ export function ProfilePage() {
         period,
       );
       await writeZip(zip.name, zip.entries, zip.name.replace(/\.zip$/, `/${CHECKSUMS_FILE}`));
-      void toast({ message: t('export.done', { name: zip.name }), duration: 5000 });
+      void toast({ message: t('export.done', { name: zip.name }), duration: 9000 });
     } catch (error) {
       reportError(error);
       void toast({ message: t('export.failed'), duration: 5000, color: 'danger' });
@@ -187,7 +189,10 @@ export function ProfilePage() {
         await discardBackup(picked.dir);
         return;
       }
-      const added = await restoreBackup(picked);
+      // ponytail: modal while the import transaction runs, so no other write lands inside it
+      // (db.ts serialises only transaction() calls on the single connection).
+      await loading({ message: t('import.running'), backdropDismiss: false });
+      const added = await restoreBackup(picked).finally(() => void stopLoading());
       invalidate();
       void toast({ message: tp('import.done', added), duration: 5000 });
     } catch (error) {

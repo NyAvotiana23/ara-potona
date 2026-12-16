@@ -5,6 +5,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem } from '@capacitor/filesystem';
 import type { AudioFile, PhotoFile, VideoFile } from '@/modules/memories/memoriesRepository';
+import { isMediaPath } from '@/shared/mediaPath';
 import { isNative, MEDIA_DIRECTORY } from './native';
 
 const FULL_MAX = 2560;
@@ -158,10 +159,12 @@ export async function importVideo(file: File): Promise<VideoFile> {
   };
 }
 
-/** Best effort: a missing file is already the desired state. */
+/** Best effort: a missing file is already the desired state. Only media files, never others. */
 export async function deleteFiles(paths: string[]): Promise<void> {
   await Promise.allSettled(
-    paths.map((path) => Filesystem.deleteFile({ path, directory: MEDIA_DIRECTORY })),
+    paths
+      .filter(isMediaPath)
+      .map((path) => Filesystem.deleteFile({ path, directory: MEDIA_DIRECTORY })),
   );
   for (const p of paths) cache.delete(p);
 }

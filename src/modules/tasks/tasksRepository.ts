@@ -1,4 +1,6 @@
 import { getDb, transaction, type Db, type SqlValue } from '@/infrastructure/database/db';
+import { clean, like } from '@/infrastructure/database/sql';
+import { dropOrphanTags, setTags } from '@/modules/tags/tagsRepository';
 import { AppError } from '@/shared/errors';
 import type {
   LocalDate,
@@ -122,34 +124,7 @@ function dates(input: Pick<TaskInput, 'startDate' | 'dueDate'>) {
   return [startDate, dueDate];
 }
 
-const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-const clean = (s: string | null) => s?.trim() || null;
-
 export function tasksRepository(db: Db = getDb()) {
-  async function setTags(taskId: string, names: string[], now: string) {
-    await db.run('DELETE FROM task_tags WHERE task_id = ?', [taskId]);
-    const seen = new Set<string>();
-    for (const raw of names) {
-      const name = raw.trim().slice(0, 40);
-      if (!name || seen.has(name.toLowerCase())) continue;
-      seen.add(name.toLowerCase());
-      await db.run('INSERT OR IGNORE INTO tags (id, name, created_at) VALUES (?, ?, ?)', [
-        crypto.randomUUID(),
-        name,
-        now,
-      ]);
-      await db.run(
-        `INSERT OR IGNORE INTO task_tags (task_id, tag_id)
-         SELECT ?, id FROM tags WHERE name = ? COLLATE NOCASE`,
-        [taskId, name],
-      );
-    }
-  }
-
-  const dropOrphanTags = () =>
-    db.run(`DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM memory_tags)
-            AND id NOT IN (SELECT tag_id FROM task_tags)`);
-
   async function syncSubtasks(parentId: string, list: SubtaskInput[], now: string) {
     const existing = await db.query<{ id: string; status: TaskStatus }>(
       'SELECT id, status FROM tasks WHERE parent_task_id = ?',
@@ -351,7 +326,7 @@ export function tasksRepository(db: Db = getDb()) {
           [input.status, id],
         );
         await place(id, input.status, first?.id ?? null, now);
-        await setTags(id, input.tags, now);
+        await setTags(db, 'task', id, input.tags, now);
         await syncSubtasks(id, input.subtasks, now);
         return id;
       });
@@ -380,9 +355,9 @@ export function tasksRepository(db: Db = getDb()) {
           ],
         );
         if (old && old.status !== input.status) await place(id, input.status, null, now);
-        await setTags(id, input.tags, now);
+        await setTags(db, 'task', id, input.tags, now);
         await syncSubtasks(id, input.subtasks, now);
-        await dropOrphanTags();
+        await dropOrphanTags(db);
       });
     },
 
@@ -405,7 +380,7 @@ export function tasksRepository(db: Db = getDb()) {
     remove(id: string): Promise<void> {
       return transaction(db, async () => {
         await db.run('DELETE FROM tasks WHERE id = ?', [id]); // sub-tasks and tag links cascade
-        await dropOrphanTags();
+        await dropOrphanTags(db);
       });
     },
   };

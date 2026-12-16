@@ -1,3 +1,4 @@
+import { useIonToast } from '@ionic/react';
 import { Component, type ReactNode } from 'react';
 import { t } from '@/shared/i18n';
 
@@ -36,6 +37,15 @@ export function reportError(error: unknown): AppError {
   if (import.meta.env.DEV) console.error(`[${appError.code}]`, appError.message, appError.cause);
   else console.error(`[${appError.code}]`, appError.message);
   return appError;
+}
+
+/** For a failed write: reports it and tells the user nothing was saved. */
+export function useSaveFailed() {
+  const [toast] = useIonToast();
+  return (error: unknown) => {
+    reportError(error);
+    void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+  };
 }
 
 export function installGlobalErrorHandlers(): void {

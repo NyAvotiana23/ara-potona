@@ -8,7 +8,7 @@ import { invalidate, useQuery } from '@/shared/useQuery';
 import { isPast, remindersRepository, WEEK, type ReminderItem } from './remindersRepository';
 
 /** "Chaque jour à 08:00", "lun., mer. à 08:00", "12 déc. à 08:00". */
-export function describeReminder(r: ReminderItem): string {
+function describeReminder(r: ReminderItem): string {
   const time = r.fireAt.slice(11, 16);
   const date = r.fireAt.slice(0, 10);
   switch (r.repeat.kind) {
@@ -34,7 +34,7 @@ export function describeReminder(r: ReminderItem): string {
   }
 }
 
-export async function toggleReminder(r: ReminderItem, on: boolean) {
+async function toggleReminder(r: ReminderItem, on: boolean) {
   try {
     await remindersRepository().setEnabled(r.id, on);
   } catch (error) {

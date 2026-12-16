@@ -24,6 +24,7 @@ import {
   MAX_ZONE_TILES,
   placeIcon,
   saveZone,
+  CAN_SAVE_ZONE,
   zoneTiles,
 } from './mapKit';
 import { placesRepository, type Importance, type PlaceWithStats } from './placesRepository';
@@ -158,9 +159,11 @@ export function MapPage() {
       }
       actions={
         <>
-          <IonButton onClick={askSaveZone} disabled={!!saving} aria-label={t('map.zone.title')}>
-            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-          </IonButton>
+          {CAN_SAVE_ZONE && (
+            <IonButton onClick={askSaveZone} disabled={!!saving} aria-label={t('map.zone.title')}>
+              <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
+            </IonButton>
+          )}
           <IonButton routerLink="/places" aria-label={t('places.title')}>
             <IonIcon slot="icon-only" icon={listOutline} />
           </IonButton>

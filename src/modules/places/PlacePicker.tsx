@@ -21,7 +21,7 @@ import {
 } from 'ionicons/icons';
 import { useState } from 'react';
 import { getCurrentPosition } from '@/infrastructure/native';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { placesRepository } from './placesRepository';
@@ -56,6 +56,7 @@ export function PlacePicker(props: {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const router = useIonRouter();
   const { data: places = [] } = useQuery(() => placesRepository().list(), []);
   const selected = places.find((p) => p.id === props.value);
@@ -93,8 +94,7 @@ export function PlacePicker(props: {
       invalidate();
       choose(id);
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     } finally {
       setBusy(false);
     }

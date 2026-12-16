@@ -11,22 +11,22 @@ import {
 import { useState } from 'react';
 import { QuoteSettings } from './QuoteSettings';
 import { EmptyState, PageLayout } from '@/shared/components';
-import { reportError } from '@/shared/errors';
+import { reportError, useSaveFailed } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { quoteAsText, quotesRepository, type QuoteItem } from './quotesRepository';
 
 /** Favourite toggle + share, shared by the home card and the library. */
-export function useQuoteActions() {
+function useQuoteActions() {
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   return {
     async toggleFavorite(q: QuoteItem) {
       try {
         await quotesRepository().setFavorite(q.id, !q.isFavorite);
         invalidate();
       } catch (error) {
-        reportError(error);
-        void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+        saveFailed(error);
       }
     },
     async share(q: QuoteItem) {
@@ -100,6 +100,7 @@ export function QuoteBody({ quote }: { quote: QuoteItem }) {
 /** Optional packs (PRD 4.4.2): import a downloaded JSON file, list and remove them. */
 function QuotePacks() {
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const { data = [] } = useQuery(() => quotesRepository().packs(), []);
 
   async function importFile(file: File | undefined) {
@@ -125,8 +126,7 @@ function QuotePacks() {
       await quotesRepository().removePack(pack);
       invalidate();
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     }
   }
 

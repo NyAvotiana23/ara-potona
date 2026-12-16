@@ -1,6 +1,6 @@
 import { transaction, type Db } from './db';
 
-export interface Migration {
+interface Migration {
   version: number;
   name: string;
   sql: string;

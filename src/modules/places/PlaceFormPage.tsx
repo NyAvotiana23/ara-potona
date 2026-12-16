@@ -18,7 +18,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { deleteFiles, importCover } from '@/infrastructure/media';
 import { getCurrentPosition, pickPhoto } from '@/infrastructure/native';
-import { reportError } from '@/shared/errors';
+import { ImportanceSteps } from '@/shared/components';
+import { reportError, useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { MediaImage } from '@/shared/MediaImage';
 import { invalidate } from '@/shared/useQuery';
@@ -36,31 +37,17 @@ const blank: PlaceInput = {
   importance: 3,
 };
 
-export const IMPORTANCE_LEVELS = [1, 2, 3, 4, 5] as const;
-
 /** 1–5 scale with the PRD's words (Discret … Mémorable). */
 export function ImportancePicker(props: { value: Importance; onChange(v: Importance): void }) {
+  const word = (n: number) => t(`places.importance.${n as Importance}`);
   return (
-    <div className="ap-importance ap-importance--flush">
-      <span className="ap-importance__label">
-        {t('form.importance')}
-        <span className="ap-importance__value">{t(`places.importance.${props.value}`)}</span>
-      </span>
-      <div className="ap-importance__steps" role="radiogroup" aria-label={t('form.importance')}>
-        {IMPORTANCE_LEVELS.map((n) => (
-          <button
-            key={n}
-            type="button"
-            role="radio"
-            aria-checked={props.value === n}
-            aria-label={t(`places.importance.${n}`)}
-            className="ap-importance__step"
-            data-on={n <= props.value}
-            onClick={() => props.onChange(n)}
-          />
-        ))}
-      </div>
-    </div>
+    <ImportanceSteps
+      flush
+      value={props.value}
+      valueLabel={word(props.value)}
+      levelLabel={word}
+      onChange={(n) => props.onChange(n as Importance)}
+    />
   );
 }
 
@@ -72,6 +59,7 @@ export function PlaceFormPage() {
   const [startAt] = useState(() => params.get('at'));
   const router = useIonRouter();
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const [alert] = useIonAlert();
   const [value, setValue] = useState<PlaceInput>(() => ({
     ...blank,
@@ -197,8 +185,7 @@ export function PlaceFormPage() {
         } else router.push(`/places/${newId}`, 'forward', 'replace');
       }
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     } finally {
       setSaving(false);
     }

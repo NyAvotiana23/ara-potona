@@ -1,4 +1,4 @@
-import { IonIcon, IonSelect, IonSelectOption, useIonToast } from '@ionic/react';
+import { IonIcon, IonSelect, IonSelectOption } from '@ionic/react';
 import { addOutline, cafeOutline } from 'ionicons/icons';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { memoriesRepository } from '@/modules/memories/memoriesRepository';
 import { memoryHeadline, Timeline } from '@/modules/memories/MemoryViews';
 import { AppLink, EmptyState, PageLayout } from '@/shared/components';
 import { formatLongDate, toLocalDate } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t, type MessageKey } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { reviewsRepository, type DaySummary } from './reviewsRepository';
@@ -25,7 +25,7 @@ function mood(date: string, s: DaySummary): string {
 export function DayPage() {
   const { date: param = 'today' } = useParams<{ date: string }>();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : toLocalDate(new Date());
-  const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const categories = useCategories();
   const review = useQuery(() => reviewsRepository().generate(date), [date]);
   const { data: memories = [] } = useQuery(
@@ -39,8 +39,7 @@ export function DayPage() {
       await reviewsRepository().edit(date, changes);
       invalidate();
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     }
   }
 

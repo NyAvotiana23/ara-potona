@@ -4,7 +4,6 @@ import { en } from './i18n.en';
 
 const fr = {
   'app.name': 'Ara-Potona',
-  'app.tagline': 'Être à l’heure dans sa vie.',
   'tab.home': 'Accueil',
   'tab.memories': 'Souvenirs',
   'tab.map': 'Carte',
@@ -143,7 +142,6 @@ const fr = {
   'action.close': 'Fermer',
   'action.done': 'Terminé',
   'action.clear': 'Effacer',
-  'action.back': 'Retour',
 
   'memories.search': 'Rechercher',
   'memories.view.timeline': 'Chronologie',
@@ -185,7 +183,6 @@ const fr = {
   'form.title': 'Titre',
   'form.title.placeholder': 'Un titre, si tu veux',
   'form.description.placeholder': 'Qu’est-ce qui s’est passé ?',
-  'form.photos': 'Photos',
   'form.photos.camera': 'Prendre',
   'form.photos.gallery': 'Galerie',
   'form.photos.remove': 'Retirer la photo',
@@ -261,7 +258,6 @@ const fr = {
   'detail.deleted': 'Souvenir supprimé',
   'detail.favorite.add': 'Ajouter aux favoris',
   'detail.favorite.remove': 'Retirer des favoris',
-  'detail.more': 'Plus d’actions',
   'detail.at': '{date} à {time}',
   'detail.notFound.title': 'Souvenir introuvable',
   'detail.notFound.body': 'Il a peut-être été supprimé.',
@@ -486,7 +482,8 @@ const fr = {
 
   'export.title': 'Exporter mes données',
   'export.hint': 'Un fichier .zip dans Téléchargements, rangé par date.',
-  'export.done': '{name} est dans Téléchargements / Ara-Potona.',
+  'export.done':
+    '{name} est dans Téléchargements / Ara-Potona. Il n’est pas chiffré : si ton téléphone synchronise ce dossier en ligne, déplace-le en lieu sûr.',
   'export.failed': 'L’export n’a pas abouti. Vérifie l’espace libre, puis réessaie.',
   'export.period': 'Exporter une période',
   'export.period.short': 'Les souvenirs et rétrospectives de quelques jours ou mois.',
@@ -514,6 +511,7 @@ const fr = {
   'import.done.zero': 'Tout était déjà là : rien à ajouter.',
   'import.done.one': '{n} souvenir ajouté.',
   'import.done.other': '{n} souvenirs ajoutés.',
+  'import.running': 'Import en cours… Garde l’app ouverte.',
   'import.failed':
     'L’import n’a pas abouti. Rien n’a été modifié. Vérifie l’espace libre, puis réessaie.',
   'import.not_backup':

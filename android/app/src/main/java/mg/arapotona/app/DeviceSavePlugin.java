@@ -48,6 +48,8 @@ public class DeviceSavePlugin extends Plugin {
     private static final String FOLDER = "Ara-Potona";
     /** Where a picked backup is unpacked, under Directory.Data; emptied before each import. */
     private static final String IMPORT_DIR = "import";
+    /** Free space kept for the database and the app while a backup is unpacked. */
+    private static final long RESERVED_BYTES = 200L * 1024 * 1024;
 
     /** { path (relative to Directory.Data), name, mimeType, collection: image|video|audio|download } */
     @PluginMethod
@@ -155,6 +157,9 @@ public class DeviceSavePlugin extends Plugin {
                 deleteTree(dir);
                 if (!dir.mkdirs()) throw new IOException("Cannot create import folder");
                 String prefix = dir.getCanonicalPath() + File.separator;
+                // A zip can unpack to far more than its size: stop before the phone is full.
+                long budget = dir.getUsableSpace() - RESERVED_BYTES;
+                long written = 0;
                 JSObject sums = new JSObject();
                 try (
                     InputStream in = getContext().getContentResolver().openInputStream(uri);
@@ -173,6 +178,8 @@ public class DeviceSavePlugin extends Plugin {
                         MessageDigest digest = sha256();
                         try (OutputStream os = new FileOutputStream(out)) {
                             for (int n = zip.read(buffer); n > 0; n = zip.read(buffer)) {
+                                written += n;
+                                if (written > budget) throw new IOException("Not enough free space");
                                 os.write(buffer, 0, n);
                                 digest.update(buffer, 0, n);
                             }
@@ -182,6 +189,7 @@ public class DeviceSavePlugin extends Plugin {
                 }
                 call.resolve(new JSObject().put("dir", IMPORT_DIR).put("sha256", sums));
             } catch (Exception e) {
+                deleteTree(new File(getContext().getFilesDir(), IMPORT_DIR)); // no half-unpacked zip left
                 call.reject("import failed", e);
             }
         });

@@ -10,7 +10,7 @@ import {
 import { useState, type FormEvent } from 'react';
 import { authenticateBiometry, isBiometryAvailable } from '@/infrastructure/native';
 import { PageLayout } from '@/shared/components';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { lock, refusal } from './lock';
@@ -20,6 +20,7 @@ import { PinField } from './PinField';
 /** PIN, biometrics and auto-lock (PRD 4.8), plus what happens to the data (PRD 8.3). */
 export function SecurityPage() {
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const { data } = useQuery(
     async () => ({ config: await lock.load(), biometry: await isBiometryAvailable() }),
     [],
@@ -46,8 +47,7 @@ export function SecurityPage() {
     try {
       await task();
     } catch (cause) {
-      reportError(cause);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(cause);
     } finally {
       setBusy(false);
     }

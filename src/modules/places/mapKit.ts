@@ -9,11 +9,11 @@ import 'leaflet/dist/leaflet.css';
 import { t } from '@/shared/i18n';
 import type { Importance } from './placesRepository';
 
-// ponytail: OSM's public tiles are fine for viewing, but their usage policy forbids bulk
-// prefetching. Point VITE_TILE_URL at a provider that allows offline use before release.
-const TILE_URL =
-  (import.meta.env.VITE_TILE_URL as string | undefined) ??
-  'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+// OSM's public tiles are fine for viewing (and caching what was seen), but their usage policy
+// forbids bulk prefetching: "save this zone" only exists with a provider set in VITE_TILE_URL.
+const CUSTOM_TILES = import.meta.env.VITE_TILE_URL as string | undefined;
+const TILE_URL = CUSTOM_TILES || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const CAN_SAVE_ZONE = Boolean(CUSTOM_TILES);
 const ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const CACHE = 'ap-tiles-v1';
 const MAX_ZOOM = 18;

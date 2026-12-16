@@ -17,7 +17,7 @@ import { ellipsisVertical, searchOutline } from 'ionicons/icons';
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AppLink, QuickAddFab } from '@/shared/components';
 import { toLocalDate, toLocalDateTime } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import type { TaskStatus } from '@/shared/types/models';
 import { invalidate, useQuery } from '@/shared/useQuery';
@@ -157,6 +157,7 @@ export function TasksPage() {
   const today = toLocalDate(new Date());
   const router = useIonRouter();
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const [sheet] = useIonActionSheet();
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -204,9 +205,8 @@ export function TasksPage() {
         });
       }
     } catch (error) {
-      reportError(error);
       setOptimistic(null);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     }
   }
 

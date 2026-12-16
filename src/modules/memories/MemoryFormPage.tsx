@@ -30,8 +30,9 @@ import {
 } from '@/infrastructure/native';
 import { CategoryIcon, catStyle } from '@/modules/categories/CategoryIcon';
 import { useCategories } from '@/modules/categories/useCategories';
+import { ImportanceSteps } from '@/shared/components';
 import { currentTimezone, toLocalDate, toLocalTime } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { reportError, useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { MediaImage, MediaThumb } from '@/shared/MediaImage';
 import { invalidate, useQuery } from '@/shared/useQuery';
@@ -41,6 +42,7 @@ import { useZodForm } from '@/shared/useZodForm';
 import { PlacePicker, usePickedPlace } from '@/modules/places/PlacePicker';
 import { mirrorIfEnabled } from '@/modules/settings/gallery';
 import { AudioClip, AudioRecorder } from './Audio';
+import type { Media } from '@/shared/types/models';
 import {
   memoriesRepository,
   type AudioFile,
@@ -95,6 +97,8 @@ const schema = z.object({
   ),
 });
 type FormValues = z.infer<typeof schema>;
+type MediaKey = 'photos' | 'videos' | 'audios';
+type FormMedia = FormValues[MediaKey][number];
 
 const DRAFT_KEY = 'ap.draft.memory';
 
@@ -115,6 +119,26 @@ function blank(): FormValues {
     audios: [],
   };
 }
+
+/** Saved media, split into the form's three lists. */
+function mediaFields(media: Media[]): Pick<FormValues, MediaKey> {
+  const of = (type: Media['type']) =>
+    media
+      .filter((x) => x.type === type)
+      .map(({ id, filePath, thumbnailPath, mimeType, sizeBytes, durationMs }) => ({
+        id,
+        filePath,
+        thumbnailPath,
+        mimeType,
+        sizeBytes,
+        durationMs,
+      }));
+  return { photos: of('photo'), videos: of('video'), audios: of('audio') };
+}
+
+/** A media's files: the original and, for photos and videos, its thumbnail. */
+const filesOf = (m: { filePath: string; thumbnailPath?: string | null }) =>
+  m.thumbnailPath ? [m.filePath, m.thumbnailPath] : [m.filePath];
 
 function readDraft(): FormValues | null {
   try {
@@ -140,6 +164,7 @@ export function MemoryFormPage() {
   const taskParam = params.get('task');
   const router = useIonRouter();
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const [alert] = useIonAlert();
   const categories = useCategories();
   const tagSuggestions = useQuery(() => memoriesRepository().listTags(), []);
@@ -174,35 +199,8 @@ export function MemoryFormPage() {
             isFavorite: m.isFavorite,
             importance: m.importance,
             tags: m.tags.map((x) => x.name),
-            photos: m.media
-              .filter((x) => x.type === 'photo')
-              .map((x) => ({
-                id: x.id,
-                filePath: x.filePath,
-                thumbnailPath: x.thumbnailPath,
-                mimeType: x.mimeType,
-                sizeBytes: x.sizeBytes,
-              })),
             placeId: m.placeId,
-            videos: m.media
-              .filter((x) => x.type === 'video')
-              .map((x) => ({
-                id: x.id,
-                filePath: x.filePath,
-                thumbnailPath: x.thumbnailPath,
-                mimeType: x.mimeType,
-                sizeBytes: x.sizeBytes,
-                durationMs: x.durationMs,
-              })),
-            audios: m.media
-              .filter((x) => x.type === 'audio')
-              .map((x) => ({
-                id: x.id,
-                filePath: x.filePath,
-                mimeType: x.mimeType,
-                sizeBytes: x.sizeBytes,
-                durationMs: x.durationMs,
-              })),
+            ...mediaFields(m.media),
           });
         });
       return;
@@ -264,15 +262,12 @@ export function MemoryFormPage() {
   }, [values, editing, taskParam, formState.isDirty]);
 
   async function discard() {
-    const drop = [...getValues('photos'), ...getValues('videos')].filter((p) =>
-      fresh.current.has(p.id),
-    );
-    await deleteFiles([
-      ...drop.flatMap((p) => [p.filePath, p.thumbnailPath ?? p.filePath]),
-      ...getValues('audios')
-        .filter((a) => fresh.current.has(a.id))
-        .map((a) => a.filePath),
-    ]);
+    const all: FormMedia[] = [
+      ...getValues('photos'),
+      ...getValues('videos'),
+      ...getValues('audios'),
+    ];
+    await deleteFiles(all.filter((m) => fresh.current.has(m.id)).flatMap(filesOf));
     fresh.current.clear();
     localStorage.removeItem(DRAFT_KEY);
     reset(blank());
@@ -280,18 +275,13 @@ export function MemoryFormPage() {
 
   function close() {
     if (!formState.isDirty) return router.goBack();
+    const leave = () => void discard().then(() => router.goBack());
     if (editing || taskParam) {
       return void alert({
         header: t('form.leave.title'),
         buttons: [
           { text: t('action.cancel'), role: 'cancel' },
-          {
-            text: t('form.leave.discard'),
-            role: 'destructive',
-            handler: () => {
-              void discard().then(() => router.goBack());
-            },
-          },
+          { text: t('form.leave.discard'), role: 'destructive', handler: leave },
         ],
       });
     }
@@ -299,27 +289,29 @@ export function MemoryFormPage() {
       header: t('form.keepDraft.title'),
       message: t('form.keepDraft.body'),
       buttons: [
-        {
-          text: t('action.delete'),
-          role: 'destructive',
-          handler: () => {
-            void discard().then(() => router.goBack());
-          },
-        },
+        { text: t('action.delete'), role: 'destructive', handler: leave },
         { text: t('form.keepDraft.keep'), handler: () => router.goBack() },
       ],
     });
   }
 
-  function addPhoto(file: PhotoFile) {
+  // `as never`: react-hook-form cannot type a value for a key chosen at run time; callers are
+  // typed by addPhoto/addVideo/addAudio and by the lists the remove buttons come from.
+  function addMedia(key: MediaKey, file: FormMedia) {
     fresh.current.add(file.id);
-    setValue('photos', [...getValues('photos'), file], { shouldDirty: true });
+    setValue(key, [...getValues(key), file] as never, { shouldDirty: true });
   }
 
-  function addVideo(file: VideoFile) {
-    fresh.current.add(file.id);
-    setValue('videos', [...getValues('videos'), file], { shouldDirty: true });
+  function removeMedia(key: MediaKey, file: FormMedia) {
+    const rest = (getValues(key) as FormMedia[]).filter((x) => x.id !== file.id);
+    setValue(key, rest as never, { shouldDirty: true });
+    // Files of media already saved are deleted only when the memory is saved.
+    if (fresh.current.delete(file.id)) void deleteFiles(filesOf(file));
   }
+
+  const addPhoto = (file: PhotoFile) => addMedia('photos', file);
+  const addVideo = (file: VideoFile) => addMedia('videos', file);
+  const addAudio = (file: AudioFile) => addMedia('audios', file);
 
   const fromNative = (v: NativeVideo, from: MediaOrigin): VideoFile => ({
     id: v.id,
@@ -421,39 +413,6 @@ export function MemoryFormPage() {
     }
   }
 
-  function removePhoto(p: PhotoFile) {
-    setValue(
-      'photos',
-      getValues('photos').filter((x) => x.id !== p.id),
-      { shouldDirty: true },
-    );
-    // Files of photos already saved are deleted only when the memory is saved.
-    if (fresh.current.delete(p.id)) void deleteFiles([p.filePath, p.thumbnailPath ?? p.filePath]);
-  }
-
-  function removeVideo(v: VideoFile) {
-    setValue(
-      'videos',
-      getValues('videos').filter((x) => x.id !== v.id),
-      { shouldDirty: true },
-    );
-    if (fresh.current.delete(v.id)) void deleteFiles([v.filePath, v.thumbnailPath ?? v.filePath]);
-  }
-
-  function addAudio(file: AudioFile) {
-    fresh.current.add(file.id);
-    setValue('audios', [...getValues('audios'), file], { shouldDirty: true });
-  }
-
-  function removeAudio(a: AudioFile) {
-    setValue(
-      'audios',
-      getValues('audios').filter((x) => x.id !== a.id),
-      { shouldDirty: true },
-    );
-    if (fresh.current.delete(a.id)) void deleteFiles([a.filePath]);
-  }
-
   const save = handleSubmit(
     async (v) => {
       setSaving(true);
@@ -481,8 +440,7 @@ export function MemoryFormPage() {
         if (id) router.goBack();
         void toast({ message: t(id ? 'form.updated' : 'form.saved'), duration: 2000 });
       } catch (error) {
-        reportError(error);
-        void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+        saveFailed(error);
       } finally {
         setSaving(false);
       }
@@ -613,7 +571,7 @@ export function MemoryFormPage() {
                     type="button"
                     className="ap-photos__remove"
                     aria-label={t('form.photos.remove')}
-                    onClick={() => removePhoto(p)}
+                    onClick={() => removeMedia('photos', p)}
                   >
                     <IonIcon icon={closeOutline} aria-hidden />
                   </button>
@@ -626,7 +584,7 @@ export function MemoryFormPage() {
                     type="button"
                     className="ap-photos__remove"
                     aria-label={t('form.videos.remove')}
-                    onClick={() => removeVideo(v)}
+                    onClick={() => removeMedia('videos', v)}
                   >
                     <IonIcon icon={closeOutline} aria-hidden />
                   </button>
@@ -647,7 +605,7 @@ export function MemoryFormPage() {
                 key={a.id}
                 file={a}
                 label={t('audio.label', { i: i + 1 })}
-                onRemove={() => removeAudio(a)}
+                onRemove={() => removeMedia('audios', a)}
               />
             ))}
             <AudioRecorder onRecorded={addAudio} />
@@ -708,34 +666,16 @@ export function MemoryFormPage() {
               control={control}
               name="importance"
               render={({ field }) => (
-                <div className="ap-importance">
-                  <span className="ap-importance__label">
-                    {t('form.importance')}
-                    <span className="ap-importance__value">
-                      {field.value
-                        ? t('form.importance.value', { n: field.value })
-                        : t('form.importance.none')}
-                    </span>
-                  </span>
-                  <div
-                    className="ap-importance__steps"
-                    role="radiogroup"
-                    aria-label={t('form.importance')}
-                  >
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        role="radio"
-                        aria-checked={field.value === n}
-                        aria-label={t('form.importance.level', { n })}
-                        className="ap-importance__step"
-                        data-on={field.value !== null && n <= field.value}
-                        onClick={() => field.onChange(field.value === n ? null : n)}
-                      />
-                    ))}
-                  </div>
-                </div>
+                <ImportanceSteps
+                  value={field.value}
+                  valueLabel={
+                    field.value
+                      ? t('form.importance.value', { n: field.value })
+                      : t('form.importance.none')
+                  }
+                  levelLabel={(n) => t('form.importance.level', { n })}
+                  onChange={(n) => field.onChange(field.value === n ? null : n)}
+                />
               )}
             />
           </section>

@@ -18,7 +18,7 @@ export const isNative = Capacitor.isNativePlatform();
 /* ---------- Filesystem: private app storage for media ---------- */
 
 export const MEDIA_DIRECTORY = Directory.Data;
-export const MEDIA_FOLDERS = [
+const MEDIA_FOLDERS = [
   'media/photos',
   'media/videos',
   'media/audio',
@@ -66,7 +66,7 @@ export interface NativeVideo {
   durationMs: number | null;
 }
 
-export type PickedItem = NativeVideo | { kind: 'photo'; webPath: string } | { kind: 'failed' };
+type PickedItem = NativeVideo | { kind: 'photo'; webPath: string } | { kind: 'failed' };
 
 const Capture = registerPlugin<{
   video(): Promise<NativeVideo | { cancelled: true; denied?: boolean }>;
@@ -110,7 +110,12 @@ export async function getCurrentPosition(): Promise<{
 
 /* ---------- Local notifications ---------- */
 
-export const NOTIFICATION_CHANNEL_ID = 'ara-potona-default';
+/**
+ * Private on the lock screen: reminder titles are written by the user. Android never lets an app
+ * change an existing channel's visibility, hence a new id and the removal of the v0.4 one.
+ */
+export const NOTIFICATION_CHANNEL_ID = 'ara-potona-private';
+const OLD_CHANNEL_ID = 'ara-potona-default';
 
 export async function ensureNotificationChannel(): Promise<void> {
   if (Capacitor.getPlatform() !== 'android') return;
@@ -119,7 +124,9 @@ export async function ensureNotificationChannel(): Promise<void> {
     name: 'Ara-Potona',
     description: t('notif.channel'),
     importance: 4,
+    visibility: 0, // VISIBILITY_PRIVATE: "contenu masqué" until the phone is unlocked
   });
+  await LocalNotifications.deleteChannel({ id: OLD_CHANNEL_ID }).catch(() => undefined);
 }
 
 /** Current state without prompting: lets the UI ask at the right moment (PRD 8.2). */

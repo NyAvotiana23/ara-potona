@@ -6,7 +6,7 @@ import { t } from '@/shared/i18n';
 import type { MediaType } from '@/shared/types/models';
 import { memoriesRepository } from './memoriesRepository';
 
-export interface SavableMedia {
+interface SavableMedia {
   id: string;
   type: MediaType;
   filePath: string;

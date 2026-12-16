@@ -8,6 +8,7 @@
  * merged by id, so importing the same backup twice adds nothing and nothing local is overwritten.
  */
 import { getDb, transaction, type Db, type SqlValue } from '@/infrastructure/database/db';
+import { isMediaPath } from '@/shared/mediaPath';
 
 export const BACKUP_FORMAT = 1;
 export const DATA_FILE = 'donnees.json';
@@ -39,10 +40,6 @@ export interface Backup {
   /** Private path (relative to Directory.Data) → zip entry, relative to the backup root. */
   files: Record<string, string>;
 }
-
-/** Private files a backup may restore: only the app's media folders, no path tricks. */
-export const isMediaPath = (path: string) =>
-  /^media\/(photos|videos|audio|thumbnails|covers)\/[\w.-]+$/.test(path) && !path.includes('..');
 
 export async function schemaVersion(db: Db): Promise<number> {
   const [row] = await db.query<{ v: number | null }>(
@@ -140,6 +137,15 @@ const REFS: Partial<Record<Table, [string, Table, 'null' | 'skip'][]>> = {
   ],
 };
 
+/** File path columns: a value outside the media folders nulls the column or skips the row. */
+const PATHS: Partial<Record<Table, [string, 'null' | 'skip'][]>> = {
+  places: [['cover_media_path', 'null']],
+  media: [
+    ['file_path', 'skip'],
+    ['thumbnail_path', 'null'],
+  ],
+};
+
 /** Merges a backup into the database in one transaction. Returns the number of memories added. */
 export function applyImport(backup: Backup, db: Db = getDb()): Promise<number> {
   return transaction(db, async () => {
@@ -199,6 +205,12 @@ export function applyImport(backup: Backup, db: Db = getDb()): Promise<number> {
         if (table === 'media') row.gallery_saved_at = null;
 
         let skip = false;
+        for (const [column, bad] of PATHS[table] ?? []) {
+          const value = row[column];
+          if (value == null || isMediaPath(String(value))) continue;
+          if (bad === 'null') row[column] = null;
+          else skip = true;
+        }
         for (const [column, parent, missing] of REFS[table] ?? []) {
           const value = row[column];
           if (value == null) continue;

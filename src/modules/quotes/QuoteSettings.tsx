@@ -1,6 +1,6 @@
-import { IonLabel, IonSegment, IonSegmentButton, useIonToast } from '@ionic/react';
+import { IonLabel, IonSegment, IonSegmentButton } from '@ionic/react';
 import { useState } from 'react';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import {
@@ -15,7 +15,7 @@ type ChipState = 'only' | 'not' | undefined;
 
 /** How often the quote changes, and which quotes may be shown. */
 export function QuoteSettings() {
-  const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const frequency = useQuery(() => quotesRepository().frequency(), []);
   const filters = useQuery(() => quotesRepository().filters(), []);
   const facets = useQuery(() => quotesRepository().facets(), []);
@@ -27,8 +27,7 @@ export function QuoteSettings() {
       await run();
       invalidate(); // home quote and notifications follow
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     }
   }
 

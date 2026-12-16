@@ -33,7 +33,7 @@ import { useCategories } from '@/modules/categories/useCategories';
 import { placesRepository } from '@/modules/places/placesRepository';
 import { AppLink, EmptyState } from '@/shared/components';
 import { formatLongDate } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { MediaImage, MediaVideo } from '@/shared/MediaImage';
 import type { Media } from '@/shared/types/models';
@@ -50,6 +50,7 @@ export function MemoryDetailPage() {
   const router = useIonRouter();
   const [alert] = useIonAlert();
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const { byId } = useCategories();
   const { data: memory, loading } = useQuery(() => memoriesRepository().get(id), [id]);
   const { data: place } = useQuery(
@@ -91,8 +92,7 @@ export function MemoryDetailPage() {
                 router.goBack();
                 void toast({ message: t('detail.deleted'), duration: 2000 });
               } catch (error) {
-                reportError(error);
-                void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+                saveFailed(error);
               }
             })();
           },

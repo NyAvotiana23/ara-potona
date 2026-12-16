@@ -20,7 +20,7 @@ import { memoryHeadline } from '@/modules/memories/MemoryViews';
 import { tasksRepository } from '@/modules/tasks/tasksRepository';
 import { AppLink } from '@/shared/components';
 import { toLocalDate, toLocalTime } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { reportError, useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import {
@@ -46,6 +46,7 @@ export function ReminderFormPage() {
   const params = new URLSearchParams(useLocation().search);
   const router = useIonRouter();
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   const [alert] = useIonAlert();
   const [value, setValue] = useState<ReminderInput>(() => ({
     title: '',
@@ -106,8 +107,7 @@ export function ReminderFormPage() {
       );
       if (granted) invalidate(); // re-plan now that notifications are allowed
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     } finally {
       setSaving(false);
     }
@@ -129,8 +129,7 @@ export function ReminderFormPage() {
                 router.goBack();
               })
               .catch((error: unknown) => {
-                reportError(error);
-                void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+                saveFailed(error);
               });
           },
         },

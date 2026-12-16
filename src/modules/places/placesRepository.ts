@@ -1,4 +1,5 @@
 import { getDb, transaction, type Db } from '@/infrastructure/database/db';
+import { clean } from '@/infrastructure/database/sql';
 import { AppError } from '@/shared/errors';
 import type { Place } from '@/shared/types/models';
 
@@ -37,8 +38,6 @@ interface PlaceRow {
   last_date: string | null;
 }
 
-const clean = (s: string | null) => (s?.trim() ? s.trim() : null);
-
 const toPlace = (r: PlaceRow): PlaceWithStats => ({
   id: r.id,
   name: r.name,
@@ -65,7 +64,7 @@ const SELECT = `
   FROM places p`;
 
 /** Validates coordinates the user typed or picked: both or neither, within range. */
-export function checkCoordinates(lat: number | null, lng: number | null): boolean {
+function checkCoordinates(lat: number | null, lng: number | null): boolean {
   if (lat === null && lng === null) return true;
   return lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 }

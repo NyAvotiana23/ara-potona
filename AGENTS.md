@@ -94,9 +94,7 @@ android/          native project; custom code in app/src/main/java/mg/arapotona/
 ## 6. Before you hand over a change
 
 ```bash
-npm run lint        # ESLint
-npm run typecheck   # tsc -b
-npm test            # Vitest (repositories, migrations, export)
+npm run check       # ESLint + tsc -b + Vitest (repositories, migrations, export)
 npm run build       # production bundle
 npx cap sync android && (cd android && ./gradlew assembleDebug)   # when native code changed
 ```
@@ -107,6 +105,8 @@ not test them there.
 
 ## 7. Releasing
 
-Push a tag `vX.Y.Z` (semver; bump minor for features, patch for fixes). GitHub Actions lints,
-tests, builds and signs the APK (`.github/workflows/release.yml`). Users update through Obtainium.
-Write release notes in French, for users: what is new, what changed, anything they should do.
+Push an annotated tag `git tag -a vX.Y.Z` (semver; bump minor for features, patch for fixes).
+GitHub Actions lints, typechecks, tests, builds and signs the APK, then publishes it with its
+SHA-256 (`.github/workflows/release.yml`). Users update through Obtainium. The tag message *is*
+the release note: write it in French, for users: what is new, what changed, anything they should
+do.

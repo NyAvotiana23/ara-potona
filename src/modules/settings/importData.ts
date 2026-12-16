@@ -6,14 +6,8 @@
 import { Encoding, Filesystem } from '@capacitor/filesystem';
 import { getDb } from '@/infrastructure/database/db';
 import { ensureMediaFolders, MEDIA_DIRECTORY, pickZip } from '@/infrastructure/native';
-import {
-  applyImport,
-  isMediaPath,
-  openBackup,
-  schemaVersion,
-  type Backup,
-  type BackupProblem,
-} from './backup';
+import { isMediaPath } from '@/shared/mediaPath';
+import { applyImport, openBackup, schemaVersion, type Backup, type BackupProblem } from './backup';
 
 export interface PickedBackup {
   dir: string;

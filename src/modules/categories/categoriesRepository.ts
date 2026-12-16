@@ -45,7 +45,7 @@ export const CATEGORY_ICONS = [
   'briefcase',
 ] as const;
 
-export const SYSTEM_CATEGORIES = [
+const SYSTEM_CATEGORIES = [
   { key: 'joyeux', color: '#F5A524', icon: 'sunny' },
   { key: 'reconnaissant', color: '#3FA06B', icon: 'leaf' },
   { key: 'inspirant', color: '#3A8FD0', icon: 'sparkles' },

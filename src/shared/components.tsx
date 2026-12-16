@@ -58,6 +58,38 @@ export function PageLayout(props: {
   );
 }
 
+/** 1–5 steps (memories and places). `valueLabel` names the current value. */
+export function ImportanceSteps(props: {
+  value: number | null;
+  valueLabel: string;
+  levelLabel(n: number): string;
+  onChange(n: number): void;
+  flush?: boolean;
+}) {
+  return (
+    <div className={props.flush ? 'ap-importance ap-importance--flush' : 'ap-importance'}>
+      <span className="ap-importance__label">
+        {t('form.importance')}
+        <span className="ap-importance__value">{props.valueLabel}</span>
+      </span>
+      <div className="ap-importance__steps" role="radiogroup" aria-label={t('form.importance')}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={props.value === n}
+            aria-label={props.levelLabel(n)}
+            className="ap-importance__step"
+            data-on={props.value !== null && n <= props.value}
+            onClick={() => props.onChange(n)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Kind, never guilt-inducing empty state (PRD 3.3). */
 export function EmptyState(props: {
   icon?: string;
@@ -75,7 +107,6 @@ export function EmptyState(props: {
   );
 }
 
-/** Quick "add memory" action, reachable from every main section (PRD 3.2). */
 /**
  * The + on every main tab: the same three shortcuts everywhere (task, memory, place).
  * `placeHref` lets the map open the new place where the user is looking.

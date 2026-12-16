@@ -11,7 +11,7 @@ import { imagesOutline } from 'ionicons/icons';
 import { useRef, useState } from 'react';
 import { isNative } from '@/infrastructure/native';
 import { usePinGuard } from '@/modules/security/usePinGuard';
-import { reportError } from '@/shared/errors';
+import { reportError, useSaveFailed } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { copyToGallery, GALLERY_MIRROR } from './gallery';
@@ -23,6 +23,7 @@ export function GallerySettings() {
   const guard = usePinGuard();
   const [alert] = useIonAlert();
   const [toast] = useIonToast();
+  const saveFailed = useSaveFailed();
   // Remounts the toggle when a change is cancelled, so it shows the stored value again.
   const [revision, setRevision] = useState(0);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -71,8 +72,7 @@ export function GallerySettings() {
         duration: 4000,
       });
     } catch (error) {
-      reportError(error);
-      void toast({ message: t('error.save'), duration: 4000, color: 'danger' });
+      saveFailed(error);
     } finally {
       setProgress(null);
     }

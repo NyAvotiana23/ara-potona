@@ -16,6 +16,7 @@ npm run dev                      # browser dev server (SQLite via jeep-sqlite, p
 npm test                         # Vitest, Node env, DB on sql.js in memory
 npx vitest run src/infrastructure/database/database.test.ts   # one file
 npx vitest run -t "rolls back"   # tests whose name matches
+npm run check                    # lint + typecheck + test (what CI runs before building)
 npm run lint                     # ESLint only (README says it also typechecks: it does not)
 npm run typecheck                # tsc -b
 npm run build                    # tsc -b && vite build

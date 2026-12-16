@@ -8,8 +8,8 @@
  *  - booleans are stored as 0/1 in SQLite and mapped by repositories.
  */
 
-export type Uuid = string;
-export type IsoInstant = string;
+type Uuid = string;
+type IsoInstant = string;
 export type LocalDate = string;
 export type LocalTime = string;
 /** 'YYYY-MM-DDTHH:mm', local wall-clock (task start and due). */
@@ -104,15 +104,6 @@ export interface Task extends Timestamps {
   sortOrder: number;
 }
 
-export interface DailyReview extends Timestamps {
-  id: Uuid;
-  localDate: LocalDate;
-  /** Generated stats/summary snapshot (JSON); memories themselves are not duplicated (BR-008). */
-  summaryJson: string;
-  highlightMemoryId: Uuid | null;
-  userNote: string | null;
-}
-
 export interface Quote {
   id: Uuid;
   text: string;
@@ -121,8 +112,6 @@ export interface Quote {
   pack: string;
   themes: string[];
 }
-
-export type ReminderTarget = 'memory' | 'task' | 'none';
 
 export interface Reminder extends Timestamps {
   id: Uuid;

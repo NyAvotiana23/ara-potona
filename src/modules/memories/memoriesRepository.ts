@@ -1,4 +1,6 @@
 import { getDb, transaction, type Db, type SqlValue } from '@/infrastructure/database/db';
+import { clean, like, placeholders } from '@/infrastructure/database/sql';
+import { dropOrphanTags, setTags } from '@/modules/tags/tagsRepository';
 import { AppError } from '@/shared/errors';
 import type { LocalDate, LocalTime, Media, MediaType, Memory, Tag } from '@/shared/types/models';
 
@@ -109,9 +111,6 @@ export interface GalleryPhoto {
   localDate: LocalDate;
 }
 
-const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
-
 function where(f: MemoryFilters): { sql: string; params: SqlValue[] } {
   const parts = ['m.is_hidden = 0'];
   const params: SqlValue[] = [];
@@ -195,33 +194,7 @@ const toMedia = (r: MediaRow): Media => ({
   createdAt: r.created_at,
 });
 
-const clean = (s: string | null) => (s?.trim() ? s.trim() : null);
-
 export function memoriesRepository(db: Db = getDb()) {
-  async function upsertTags(memoryId: string, names: string[], now: string): Promise<void> {
-    await db.run('DELETE FROM memory_tags WHERE memory_id = ?', [memoryId]);
-    const seen = new Set<string>();
-    const unique = names
-      .map((n) => n.trim())
-      .filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
-    for (const name of unique) {
-      await db.run('INSERT OR IGNORE INTO tags (id, name, created_at) VALUES (?, ?, ?)', [
-        crypto.randomUUID(),
-        name,
-        now,
-      ]);
-      await db.run(
-        `INSERT OR IGNORE INTO memory_tags (memory_id, tag_id)
-         SELECT ?, id FROM tags WHERE name = ? COLLATE NOCASE`,
-        [memoryId, name],
-      );
-    }
-  }
-
-  const dropOrphanTags = () =>
-    db.run(`DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM memory_tags)
-            AND id NOT IN (SELECT tag_id FROM task_tags)`);
-
   /** Returns file paths of media that were unlinked, so the caller can delete the files. */
   async function syncMedia(
     memoryId: string,
@@ -374,7 +347,7 @@ export function memoriesRepository(db: Db = getDb()) {
             now,
           ],
         );
-        await upsertTags(id, input.tags, now);
+        await setTags(db, 'memory', id, input.tags, now);
         await syncAll(id, input, now);
         return id;
       });
@@ -402,9 +375,9 @@ export function memoriesRepository(db: Db = getDb()) {
           ],
         );
         if (changes === 0) throw new AppError('not_found', 'Memory not found');
-        await upsertTags(id, input.tags, now);
+        await setTags(db, 'memory', id, input.tags, now);
         const removed = await syncAll(id, input, now);
-        await dropOrphanTags();
+        await dropOrphanTags(db);
         return removed;
       });
     },
@@ -467,7 +440,7 @@ export function memoriesRepository(db: Db = getDb()) {
       return transaction(db, async () => {
         const media = await db.query<MediaRow>('SELECT * FROM media WHERE memory_id = ?', [id]);
         await db.run('DELETE FROM memories WHERE id = ?', [id]);
-        await dropOrphanTags();
+        await dropOrphanTags(db);
         return media.flatMap((m) =>
           [m.file_path, m.thumbnail_path].filter((p): p is string => !!p),
         );
