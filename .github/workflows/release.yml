@@ -52,5 +52,7 @@ jobs:
           apk="ara-potona-${GITHUB_REF_NAME}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
+          # actions/checkout leaves the tag as a plain ref: fetch the annotated tag object itself.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           # Notes for users, in French: the annotated tag's message (git tag -a vX.Y.Z).
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --title "$GITHUB_REF_NAME" --notes-from-tag
