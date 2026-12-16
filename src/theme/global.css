@@ -346,6 +346,17 @@ ion-toolbar.ap-header__tools {
   padding: 16px 16px 8px;
 }
 
+.ap-day__head--link {
+  color: inherit;
+  text-decoration: none;
+  min-height: 44px;
+}
+
+.ap-day__go {
+  color: var(--ap-text-3);
+  font-size: 16px;
+}
+
 .ap-day__num {
   width: 44px;
   font-size: var(--ap-fs-day);
@@ -1584,6 +1595,30 @@ ion-modal.ap-sheet ion-content {
   font-size: var(--ap-fs-body);
   line-height: 1.6;
   color: var(--ap-text-2);
+}
+
+.ap-transcript__body,
+.ap-transcript__status {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.ap-transcript__status {
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-transcript__actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.ap-transcript__input {
+  min-height: 120px;
+  padding: 12px;
+  line-height: 1.5;
+  resize: vertical;
 }
 
 .ap-detail__audio {
@@ -3338,6 +3373,14 @@ ion-reorder-group.ap-catlist {
   gap: 8px;
   color: var(--ap-text-2);
   font-size: var(--ap-fs-label);
+}
+
+.ap-estimate ~ .ap-moment {
+  margin-top: 16px;
+}
+
+.ap-moment .ap-input {
+  font-variant-numeric: tabular-nums;
 }
 
 .ap-estimate__part .ap-input {

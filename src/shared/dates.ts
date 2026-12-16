@@ -1,4 +1,4 @@
-import type { LocalDate, LocalTime } from '@/shared/types/models';
+import type { LocalDate, LocalDateTime, LocalTime } from '@/shared/types/models';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -10,10 +10,31 @@ export function toLocalTime(d: Date): LocalTime {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** Also takes a task moment ('YYYY-MM-DDTHH:mm') and keeps only its day. */
 export function parseLocalDate(s: LocalDate): Date {
-  const [y, m, d] = s.split('-').map(Number);
+  const [y, m, d] = s.slice(0, 10).split('-').map(Number);
   return new Date(y!, m! - 1, d!);
 }
+
+/**
+ * Task start and due moments: 'YYYY-MM-DDTHH:mm' in local wall-clock time. Tasks saved before
+ * times existed hold a bare 'YYYY-MM-DD', so every reader accepts both.
+ */
+export const toLocalDateTime = (d: Date): LocalDateTime => `${toLocalDate(d)}T${toLocalTime(d)}`;
+
+export function parseLocalDateTime(s: LocalDateTime): Date {
+  const d = parseLocalDate(s);
+  const [h = 0, m = 0] = s.length > 10 ? s.slice(11, 16).split(':').map(Number) : [];
+  d.setHours(h, m);
+  return d;
+}
+
+export const addMinutes = (s: LocalDateTime, minutes: number): LocalDateTime =>
+  toLocalDateTime(new Date(parseLocalDateTime(s).getTime() + minutes * 60_000));
+
+/** Past its due moment; a bare date is late only from the next day. */
+export const isOverdue = (due: LocalDateTime, now = new Date()): boolean =>
+  due.length > 10 ? due < toLocalDateTime(now) : due < toLocalDate(now);
 
 export const currentTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -41,6 +62,9 @@ export function dayName(s: LocalDate, today = new Date()): string {
 export const formatMonthYear = (s: LocalDate) => monthYear.format(parseLocalDate(s));
 export const formatLongDate = (s: LocalDate) => longDate.format(parseLocalDate(s));
 export const formatShortDate = (s: LocalDate) => shortDate.format(parseLocalDate(s));
+/** '16 déc. · 09:30', or the day alone for a bare date. */
+export const formatShortDateTime = (s: LocalDateTime) =>
+  s.length > 10 ? `${formatShortDate(s)} · ${s.slice(11, 16)}` : formatShortDate(s);
 export const dayOfMonth = (s: LocalDate) => parseLocalDate(s).getDate();
 
 /** Media length as 'm:ss'. */

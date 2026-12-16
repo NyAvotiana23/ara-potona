@@ -60,6 +60,22 @@ describe('migrations', () => {
     await db.run("DELETE FROM memories WHERE id = 'm'");
     expect(await db.query('SELECT id FROM media')).toHaveLength(0);
   });
+
+  it('v4 keeps existing media as taken in the app, not yet copied to the gallery', async () => {
+    const db = await openSqlJsDb();
+    await migrate(db, migrations.slice(0, 3));
+    await db.execute(`
+      INSERT INTO categories VALUES ('c', NULL, 'C', '#000', 'ellipse', 0, '${now}', '${now}');
+      INSERT INTO memories (id, category_id, local_date, local_time, timezone, created_at, updated_at)
+        VALUES ('m', 'c', '2026-01-01', '10:00', 'UTC', '${now}', '${now}');
+      INSERT INTO media (id, memory_id, type, file_path, mime_type, created_at)
+        VALUES ('p', 'm', 'photo', 'media/photos/p.jpg', 'image/jpeg', '${now}');`);
+    await migrate(db);
+    expect(await db.query('SELECT id, file_path, origin, gallery_saved_at FROM media')).toEqual([
+      { id: 'p', file_path: 'media/photos/p.jpg', origin: 'captured', gallery_saved_at: null },
+    ]);
+    await expect(db.run("UPDATE media SET origin = 'other'")).rejects.toThrow();
+  });
 });
 
 describe('constraints', () => {

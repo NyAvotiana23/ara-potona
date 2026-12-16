@@ -13,6 +13,13 @@ android {
         versionCode((System.getenv('VERSION_CODE') ?: '1').toInteger())
         versionName System.getenv('VERSION_NAME') ?: '0.1.0'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                // Voice note transcription (src/main/cpp). Other ABIs install fine without it.
+                abiFilters 'arm64-v8a', 'x86_64'
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+            }
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -27,6 +34,12 @@ android {
                 keyAlias System.getenv('KEY_ALIAS')
                 keyPassword System.getenv('KEYSTORE_PASSWORD') // PKCS12: same as store password
             }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path = file('src/main/cpp/CMakeLists.txt')
+            version = '3.22.1'
         }
     }
     buildTypes {
@@ -47,6 +60,8 @@ repositories {
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    // Photo picker contract (CapturePlugin): photos and videos in one system sheet.
+    implementation "androidx.activity:activity:$androidxActivityVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')

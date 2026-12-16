@@ -1,8 +1,5 @@
 import {
   IonContent,
-  IonFab,
-  IonFabButton,
-  IonFabList,
   IonHeader,
   IonIcon,
   IonLabel,
@@ -16,10 +13,10 @@ import {
   useIonRouter,
   useIonToast,
 } from '@ionic/react';
-import { add, bookOutline, checkboxOutline, ellipsisVertical, searchOutline } from 'ionicons/icons';
+import { ellipsisVertical, searchOutline } from 'ionicons/icons';
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { AppLink } from '@/shared/components';
-import { toLocalDate } from '@/shared/dates';
+import { AppLink, QuickAddFab } from '@/shared/components';
+import { toLocalDate, toLocalDateTime } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import type { TaskStatus } from '@/shared/types/models';
@@ -174,7 +171,7 @@ export function TasksPage() {
           priority: filter === 'high' ? 'high' : undefined,
           tag: tag ?? undefined,
         },
-        today,
+        toLocalDateTime(new Date()),
       ),
     [text, filter, tag, today],
   );
@@ -333,7 +330,7 @@ export function TasksPage() {
                           className="ap-task__link"
                           draggable={false}
                         >
-                          <CardBody card={c} today={today} />
+                          <CardBody card={c} />
                         </AppLink>
                         <button
                           type="button"
@@ -364,23 +361,11 @@ export function TasksPage() {
             aria-hidden
           >
             <span className="ap-task__link">
-              <CardBody card={ghost} today={today} />
+              <CardBody card={ghost} />
             </span>
           </div>
         )}
-        <IonFab slot="fixed" vertical="bottom" horizontal="end">
-          <IonFabButton aria-label={t('action.add')}>
-            <IonIcon icon={add} aria-hidden />
-          </IonFabButton>
-          <IonFabList side="top">
-            <IonFabButton routerLink="/tasks/new" aria-label={t('tasks.new')}>
-              <IonIcon icon={checkboxOutline} aria-hidden />
-            </IonFabButton>
-            <IonFabButton routerLink="/memories/new" aria-label={t('action.addMemory')}>
-              <IonIcon icon={bookOutline} aria-hidden />
-            </IonFabButton>
-          </IonFabList>
-        </IonFab>
+        <QuickAddFab />
       </IonContent>
     </IonPage>
   );

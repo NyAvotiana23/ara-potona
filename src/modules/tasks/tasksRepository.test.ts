@@ -109,4 +109,24 @@ describe('tasks', () => {
       repo.create(input('Faux', { startDate: '2026-12-10', dueDate: '2026-12-01' })),
     ).rejects.toThrow();
   });
+
+  it('mixes timed tasks with bare-date tasks saved before v0.3', async () => {
+    const { repo } = await setup();
+    await repo.create(
+      input('Réunion', { startDate: '2026-12-08T09:00', dueDate: '2026-12-08T10:00' }),
+    );
+    await repo.create(input('Ancienne', { dueDate: '2026-12-08' }));
+    await repo.create(
+      input('Nuit', { startDate: '2026-12-08T23:30', dueDate: '2026-12-09T00:30' }),
+    );
+    const on = async (day: string) => (await repo.between(day, day)).map((c) => c.title).sort();
+    expect(await on('2026-12-08')).toEqual(['Ancienne', 'Nuit', 'Réunion']);
+    expect(await on('2026-12-09')).toEqual(['Nuit']);
+    // At 11:00 the meeting is late; a bare date stays on time until the day is over.
+    const late = async (now: string) =>
+      (await repo.board({ lateOnly: true }, now)).map((c) => c.title).sort();
+    expect(await late('2026-12-08T11:00')).toEqual(['Réunion']);
+    expect(await late('2026-12-09T08:00')).toEqual(['Ancienne', 'Nuit', 'Réunion']);
+    await expect(repo.create(input('Faux', { startDate: '8 déc' }))).rejects.toThrow();
+  });
 });

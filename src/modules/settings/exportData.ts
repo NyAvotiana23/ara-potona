@@ -6,13 +6,18 @@
  *     souvenirs/2026-12-09/souvenirs.json   memories of that day (metadata)
  *     souvenirs/2026-12-09/photos/…  videos/…  sons/…
  *     categories.json  lieux.json  lieux/couvertures/…  taches.json  retrospectives.json
+ *     donnees.json  sommes.json      what the import reads back (see backup.ts)
  *
  * Only file paths cross to native: DeviceSavePlugin streams the bytes into the zip.
+ * With a period, only the memories and reviews of those days go out (no tasks, reminders or quotes,
+ * whose links would point outside it); categories, places and tags always do.
  */
 import { getDb, type Db } from '@/infrastructure/database/db';
 import type { ZipEntry } from '@/infrastructure/native';
 import { toLocalDate } from '@/shared/dates';
 import type { MediaType } from '@/shared/types/models';
+import { LIBRARY_PACKS } from '@/modules/quotes/quotesRepository';
+import { BACKUP_FORMAT, BACKUP_TABLES, DATA_FILE, schemaVersion, type Backup } from './backup';
 
 const FOLDER: Record<MediaType, string> = { photo: 'photos', video: 'videos', audio: 'sons' };
 
@@ -41,6 +46,7 @@ interface MemoryRow {
 
 interface MediaRow {
   memory_id: string;
+  thumbnail_path: string | null;
   type: MediaType;
   file_path: string;
   mime_type: string;
@@ -52,19 +58,32 @@ export async function buildExport(
   profile: { name: string | null; appVersion: string },
   db: Db = getDb(),
   now = new Date(),
+  period?: { from: string; to: string },
 ): Promise<{ name: string; entries: ZipEntry[] }> {
-  const root = `ara-potona-${toLocalDate(now)}`;
+  const root = `ara-potona-${period ? `${period.from}-au-${period.to}` : toLocalDate(now)}`;
   const entries: ZipEntry[] = [];
   const text = (name: string, value: unknown) =>
     entries.push({ name: `${root}/${name}`, text: json(value) });
+  /** Private path → zip entry, for the import. */
+  const files: Record<string, string> = {};
+  const addFile = (entry: string, path: string) => {
+    entries.push({ name: `${root}/${entry}`, path });
+    files[path] = entry;
+  };
+  const inPeriod = period ? 'BETWEEN ? AND ?' : 'IS NOT NULL';
+  const range = period ? [period.from, period.to] : [];
 
   const memories = await db.query<MemoryRow>(
     `SELECT m.*, c.name AS category, p.name AS place FROM memories m
      JOIN categories c ON c.id = m.category_id LEFT JOIN places p ON p.id = m.place_id
-     ORDER BY m.local_date, m.local_time, m.created_at`,
+     WHERE m.local_date ${inPeriod} ORDER BY m.local_date, m.local_time, m.created_at`,
+    range,
   );
   const media = await db.query<MediaRow>(
-    'SELECT memory_id, type, file_path, mime_type, duration_ms, transcription FROM media ORDER BY sort_order',
+    `SELECT memory_id, type, file_path, thumbnail_path, mime_type, duration_ms, transcription
+     FROM media WHERE memory_id IN (SELECT id FROM memories WHERE local_date ${inPeriod})
+     ORDER BY sort_order`,
+    range,
   );
   const tags = await db.query<{ memory_id: string; name: string }>(
     'SELECT mt.memory_id, t.name FROM memory_tags mt JOIN tags t ON t.id = mt.tag_id ORDER BY t.name',
@@ -108,7 +127,8 @@ export async function buildExport(
     for (const x of mediaOf.get(m.id) ?? []) {
       const list = files[x.type];
       const file = `${FOLDER[x.type]}/${m.local_time.replace(':', 'h')}-${m.id.slice(0, 8)}-${list.length + 1}.${ext(x.file_path)}`;
-      entries.push({ name: `${root}/${dir}/${file}`, path: x.file_path });
+      addFile(`${dir}/${file}`, x.file_path);
+      if (x.thumbnail_path) addFile(`donnees/${x.thumbnail_path}`, x.thumbnail_path);
       list.push({
         file,
         ...(x.duration_ms !== null && { durationMs: x.duration_ms }),
@@ -158,7 +178,7 @@ export async function buildExport(
       const cover = p.cover_media_path
         ? `lieux/couvertures/${p.id.slice(0, 8)}.${ext(p.cover_media_path)}`
         : null;
-      if (cover) entries.push({ name: `${root}/${cover}`, path: p.cover_media_path! });
+      if (cover) addFile(cover, p.cover_media_path!);
       return {
         name: p.name,
         address: p.address,
@@ -201,7 +221,11 @@ export async function buildExport(
     local_date: string;
     summary_json: string;
     user_note: string | null;
-  }>('SELECT local_date, summary_json, user_note FROM daily_reviews ORDER BY local_date');
+  }>(
+    `SELECT local_date, summary_json, user_note FROM daily_reviews
+     WHERE local_date ${inPeriod} ORDER BY local_date`,
+    range,
+  );
   text(
     'retrospectives.json',
     reviews.map((r) => ({
@@ -216,7 +240,42 @@ export async function buildExport(
     exportedAt: now.toISOString(),
     appVersion: profile.appVersion,
     memories: memories.length,
+    ...(period && { period }),
   });
+
+  const memoryIds = `SELECT id FROM memories WHERE local_date ${inPeriod}`;
+  const dump: Record<(typeof BACKUP_TABLES)[number], [string, string[]]> = {
+    categories: ['SELECT * FROM categories', []],
+    places: ['SELECT * FROM places', []],
+    tags: ['SELECT * FROM tags', []],
+    memories: [`SELECT * FROM memories WHERE local_date ${inPeriod}`, range],
+    media: [`SELECT * FROM media WHERE memory_id IN (${memoryIds})`, range],
+    memory_tags: [`SELECT * FROM memory_tags WHERE memory_id IN (${memoryIds})`, range],
+    tasks: ['SELECT * FROM tasks ORDER BY parent_task_id IS NOT NULL', []],
+    task_tags: ['SELECT * FROM task_tags', []],
+    daily_reviews: [`SELECT * FROM daily_reviews WHERE local_date ${inPeriod}`, range],
+    // The bundled quotes come with the app; only packs the user imported travel.
+    quotes: [
+      `SELECT * FROM quotes WHERE pack NOT IN (${LIBRARY_PACKS.map(() => '?').join(', ')})`,
+      LIBRARY_PACKS,
+    ],
+    favorite_quotes: ['SELECT * FROM favorite_quotes', []],
+    reminders: ['SELECT * FROM reminders', []],
+  };
+  const partial = new Set(['tasks', 'task_tags', 'quotes', 'favorite_quotes', 'reminders']);
+  const tables: Backup['tables'] = {};
+  for (const table of BACKUP_TABLES) {
+    const [sql, params] = dump[table];
+    tables[table] = period && partial.has(table) ? [] : await db.query(sql, params);
+  }
+  const backup: Backup = {
+    format: BACKUP_FORMAT,
+    schemaVersion: await schemaVersion(db),
+    exportedAt: now.toISOString(),
+    tables,
+    files,
+  };
+  entries.push({ name: `${root}/${DATA_FILE}`, text: JSON.stringify(backup) });
 
   return { name: `${root}.zip`, entries };
 }

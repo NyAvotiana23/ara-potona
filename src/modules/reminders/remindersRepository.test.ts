@@ -113,26 +113,29 @@ describe('reminders', () => {
     expect(weekly[0]!.at).toEqual(new Date(2026, 11, 21, 8, 30)); // first Monday after the 20th
   });
 
-  it('lists due tasks that have no reminder of their own', async () => {
+  it('lists tasks starting later that have no reminder of their own', async () => {
     const { db, repo } = await setup();
-    const task = (title: string, dueDate: string) =>
+    const task = (title: string, startDate: string) =>
       tasksRepository(db).create({
         title,
         description: null,
         status: 'todo',
         priority: 'medium',
-        startDate: null,
-        dueDate,
+        startDate,
+        dueDate: null,
         estimatedMinutes: null,
         placeId: null,
         memoryId: null,
         tags: [],
         subtasks: [],
       });
-    await task('auto', '2026-12-09');
-    await task('past', '2026-12-01');
-    await repo.create(input({ taskId: await task('manual', '2026-12-09') }));
-    expect((await repo.dueTasks('2026-12-08')).map((x) => x.title)).toEqual(['auto']);
+    const auto = await task('auto', '2026-12-08T14:00');
+    await task('earlier today', '2026-12-08T09:00');
+    await task('bare date', '2026-12-09');
+    await repo.create(input({ taskId: await task('manual', '2026-12-09T10:00') }));
+    expect(await repo.startingTasks('2026-12-08T10:30')).toEqual([
+      { id: auto, startDate: '2026-12-08T14:00' },
+    ]);
   });
 
   it('finds memory anniversaries in the window, skipping hidden and this year', async () => {

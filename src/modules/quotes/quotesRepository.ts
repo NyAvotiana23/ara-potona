@@ -41,6 +41,8 @@ const LIBRARY_VERSION_KEY = 'quote.libraryVersion';
 const LIBRARY_VERSION = 1;
 /** Pack name of library.json (built by scripts/build-quotes.cjs). */
 const LIBRARY_PACK = 'philo';
+/** Packs shipped with the app: never exported, the next install seeds them again. */
+export const LIBRARY_PACKS = ['core', LIBRARY_PACK];
 
 /** How often the quote changes: every day at a time, or every N minutes. */
 export type QuoteFrequency =

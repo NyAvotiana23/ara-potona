@@ -12,6 +12,8 @@ export type Uuid = string;
 export type IsoInstant = string;
 export type LocalDate = string;
 export type LocalTime = string;
+/** 'YYYY-MM-DDTHH:mm', local wall-clock (task start and due). */
+export type LocalDateTime = string;
 
 interface Timestamps {
   createdAt: IsoInstant;
@@ -92,9 +94,10 @@ export interface Task extends Timestamps {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
-  startDate: LocalDate | null;
-  /** Deadline (échéance). */
-  dueDate: LocalDate | null;
+  /** LocalDateTime; a bare LocalDate on tasks saved before v0.3. */
+  startDate: LocalDateTime | null;
+  /** Deadline (échéance), same format. */
+  dueDate: LocalDateTime | null;
   estimatedMinutes: number | null;
   placeId: Uuid | null;
   completedAt: IsoInstant | null;

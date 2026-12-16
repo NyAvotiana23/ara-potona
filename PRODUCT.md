@@ -30,7 +30,7 @@ Android phone, Ionic React + Capacitor, SQLite on device. Used one-handed, in qu
 - Photos stay in private app storage with thumbnails; EXIF is never the source of truth for date or place.
 - Permissions are asked only at the moment a feature needs them.
 - French is the first language; the architecture allows more later.
-- Roadmap in six phases (ROADMAP.md). Voice notes (record, pause, play) ship with memories; AI transcription comes in the last phase, and its place is already reserved in the data model and the UI.
+- Roadmap in six phases (ROADMAP.md). Voice notes (record, pause, play) ship with memories; their transcription runs on the phone (Whisper), and the user can always type or correct the text.
 
 ## Brand Commitments
 

@@ -29,12 +29,26 @@ export interface MemoryListItem {
 }
 
 /** A photo already written to private storage, waiting to be linked to a memory. */
+/** Taken in the app, or picked from the phone's gallery (already there: never copied back). */
+export type MediaOrigin = 'captured' | 'imported';
+
 export interface PhotoFile {
   id: string;
   filePath: string;
   thumbnailPath: string | null;
   mimeType: string;
   sizeBytes: number | null;
+  /** Read only when the file is first linked; 'captured' when absent. */
+  origin?: MediaOrigin;
+}
+
+/** A file taken in the app and not yet copied to the phone's gallery. */
+export interface GalleryPending {
+  id: string;
+  type: MediaType;
+  filePath: string;
+  mimeType: string;
+  localDate: string;
 }
 
 /** A video already written to private storage; its thumbnail is a poster frame. */
@@ -49,6 +63,7 @@ export interface AudioFile {
   mimeType: string;
   sizeBytes: number | null;
   durationMs: number | null;
+  origin?: MediaOrigin;
 }
 
 export interface MemoryInput {
@@ -228,8 +243,8 @@ export function memoriesRepository(db: Db = getDb()) {
       } else {
         await db.run(
           `INSERT INTO media (id, memory_id, type, file_path, thumbnail_path, mime_type, size_bytes,
-             duration_ms, sort_order, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             duration_ms, sort_order, created_at, origin)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             f.id,
             memoryId,
@@ -241,6 +256,7 @@ export function memoriesRepository(db: Db = getDb()) {
             'durationMs' in f ? f.durationMs : null,
             i,
             now,
+            f.origin ?? 'captured',
           ],
         );
       }
@@ -399,6 +415,49 @@ export function memoriesRepository(db: Db = getDb()) {
           isFavorite ? 1 : 0,
           new Date().toISOString(),
           id,
+        ]);
+      });
+    },
+
+    /** Text of a voice note, transcribed or typed; empty clears it. The audio is kept. */
+    setTranscription(mediaId: string, text: string): Promise<void> {
+      return transaction(db, async () => {
+        await db.run("UPDATE media SET transcription = ? WHERE id = ? AND type = 'audio'", [
+          clean(text),
+          mediaId,
+        ]);
+      });
+    },
+
+    /**
+     * Files taken in the app that the phone's gallery does not have yet. Picked files are already
+     * there, and hidden memories stay private. `since` (ISO): only media added from then on.
+     */
+    galleryPending(since = ''): Promise<GalleryPending[]> {
+      return db.query(
+        `SELECT md.id, md.type, md.file_path AS filePath, md.mime_type AS mimeType,
+                m.local_date AS localDate
+         FROM media md JOIN memories m ON m.id = md.memory_id
+         WHERE md.origin = 'captured' AND md.gallery_saved_at IS NULL AND m.is_hidden = 0
+           AND md.created_at >= ?
+         ORDER BY m.local_date, md.sort_order`,
+        [since],
+      );
+    },
+
+    /** Media the gallery already has: picked from it, or copied there before. */
+    async galleryAlready(): Promise<number> {
+      const [r] = await db.query<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM media WHERE origin = 'imported' OR gallery_saved_at IS NOT NULL",
+      );
+      return r?.n ?? 0;
+    },
+
+    markGallerySaved(mediaId: string): Promise<void> {
+      return transaction(db, async () => {
+        await db.run('UPDATE media SET gallery_saved_at = ? WHERE id = ?', [
+          new Date().toISOString(),
+          mediaId,
         ]);
       });
     },

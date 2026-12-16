@@ -1,6 +1,6 @@
 import { getDb, transaction, type Db } from '@/infrastructure/database/db';
 import { toLocalDate } from '@/shared/dates';
-import type { LocalDate, Reminder } from '@/shared/types/models';
+import type { LocalDate, LocalDateTime, Reminder } from '@/shared/types/models';
 
 /** Weekday numbers as Capacitor uses them: 1 = Sunday … 7 = Saturday. */
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -164,16 +164,18 @@ export function remindersRepository(db: Db = getDb()) {
     },
 
     /**
-     * Open tasks due from `today` on that have no reminder of their own: they get an automatic
-     * one on their due date. A reminder added by hand (even switched off) takes over.
+     * Open tasks starting after `now` (a LocalDateTime) that have no reminder of their own: they
+     * get an automatic one at their start. A reminder added by hand (even switched off) takes
+     * over. Tasks with a bare start date (saved before times existed) have no moment to ring at.
      */
-    dueTasks(today: LocalDate): Promise<{ id: string; title: string; dueDate: LocalDate }[]> {
+    startingTasks(now: LocalDateTime): Promise<{ id: string; startDate: LocalDateTime }[]> {
       return db.query(
-        `SELECT id, title, due_date AS dueDate FROM tasks t
-         WHERE parent_task_id IS NULL AND status <> 'done' AND due_date >= ?
+        `SELECT id, start_date AS startDate FROM tasks t
+         WHERE parent_task_id IS NULL AND status <> 'done'
+           AND length(start_date) = 16 AND start_date > ?
            AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.task_id = t.id)
-         ORDER BY due_date LIMIT 64`,
-        [today],
+         ORDER BY start_date LIMIT 64`,
+        [now],
       );
     },
 

@@ -10,7 +10,8 @@ code.
 - A private, offline personal journal for Android: memories (text, photos, videos, voice notes),
   places on a map, tasks, daily reviews, quotes, reminders.
 - Local-first and offline-first. No account, no server, no analytics, no automatic upload.
-  The only network use is map tiles.
+  The only network uses are map tiles and the voice transcription model, downloaded once and only
+  when the user asks for it.
 - French first, tutoiement, warm and never guilt-inducing. Empty states invite, they never scold.
 - The user's content carries the colour; the interface stays calm (see `DESIGN.md`).
 
@@ -62,7 +63,10 @@ android/          native project; custom code in app/src/main/java/mg/arapotona/
   null / false instead of throwing on denial). Custom native code lives in `android/app/src/main/
   java/mg/arapotona/app/` and is registered in `MainActivity` (e.g. `DeviceSavePlugin`).
 - Large files never cross the JS bridge whole: write videos in chunks (`media.ts`), stream zips
-  natively (`DeviceSavePlugin.exportZip`).
+  natively (`DeviceSavePlugin.exportZip` / `importZip`).
+- The export zip carries `donnees.json` (every table, see `modules/settings/backup.ts`) and
+  `sommes.json` (SHA-256 of each entry). A new table or column with user data must be added to
+  `BACKUP_TABLES` and to the export, or it will not survive a change of phone.
 - UI strings: add a key to `src/shared/i18n.ts`, use `t('key')` / `tp('key', n)`. No hard-coded
   French in components.
 - Reuse before writing: `MonthCalendar`, `PlacePicker` (+ `usePickedPlace`), `MediaThumb`,

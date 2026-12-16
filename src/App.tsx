@@ -18,6 +18,7 @@ import {
 } from 'ionicons/icons';
 import { Navigate, Route } from 'react-router-dom';
 import { NotificationRouter } from '@/app/navigation/NotificationRouter';
+import { UnclaimedRecording } from '@/app/navigation/UnclaimedRecording';
 import { HomePage } from '@/modules/home/HomePage';
 import { QuotesPage } from '@/modules/quotes/QuotesPage';
 import { DayPage } from '@/modules/reviews/DayPage';
@@ -61,6 +62,7 @@ export function App() {
             <WelcomeGate>
               <IonReactRouter>
                 <NotificationRouter />
+                <UnclaimedRecording />
                 <IonTabs>
                   <IonRouterOutlet>
                     <Route path="/home" element={<HomePage />} />

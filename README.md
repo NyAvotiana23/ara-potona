@@ -22,6 +22,19 @@ areas work offline. OSM's tile policy forbids bulk prefetching: before release, 
 `VITE_TILE_URL` (e.g. in `.env.production`) to a provider that allows offline downloads, since the
 "keep this zone offline" button prefetches up to 250 tiles.
 
+## Backups, album and transcription
+
+- Export (Profile > Mes données): a zip in Download/Ara-Potona, readable folders per day plus
+  `donnees.json` (all tables) and `sommes.json` (SHA-256 of every entry). Export of a period too.
+- Import: the system picker, a native unzip into private storage, a checksum check, a preview, then
+  a merge by id in one transaction (nothing local is overwritten; importing twice adds nothing).
+- PDF album: an HTML page of a period printed by Android's print framework ("Enregistrer au
+  format PDF"), so no PDF library ships.
+- Voice notes: whisper.cpp v1.9.6 compiled with the NDK (`android/app/src/main/cpp`, arm64-v8a and
+  x86_64 only). The `base-q5_1` model (57 MB, pinned SHA-256) is downloaded on first use, after the
+  user agrees, into private storage. Audio and text never leave the phone. The first native build
+  downloads the NDK, CMake and the whisper.cpp sources.
+
 ## Layout
 
 ```
@@ -57,8 +70,8 @@ src/
 - PIN and recovery key: PBKDF2-SHA-256 hashes only. Five wrong tries start a doubling delay.
 - Recovery: the key shown when the PIN is enabled sets a new PIN once and is then replaced.
   Without PIN and key there is no way in; reinstalling erases the data.
-- The database passphrase cannot be derived from the PIN: backups (phase 9) must not rely on
-  copying the encrypted database file to another phone.
+- The database passphrase cannot be derived from the PIN, so a backup never copies the encrypted
+  database file: it carries the rows as JSON (see Backups).
 
 ## Release
 

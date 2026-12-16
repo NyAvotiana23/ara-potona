@@ -2,4 +2,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-path name="my_images" path="." />
     <cache-path name="my_cache_images" path="." />
+    <!-- Videos taken with the camera app are written straight into private storage. -->
+    <files-path name="media" path="media/" />
 </paths>

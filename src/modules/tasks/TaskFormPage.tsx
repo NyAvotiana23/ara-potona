@@ -25,7 +25,7 @@ import { memoryHeadline } from '@/modules/memories/MemoryViews';
 import { PlacePicker, usePickedPlace } from '@/modules/places/PlacePicker';
 import { RemindersSection } from '@/modules/reminders/RemindersSection';
 import { AppLink } from '@/shared/components';
-import { formatShortDate } from '@/shared/dates';
+import { addMinutes, formatShortDate, toLocalDateTime } from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { TagsField } from '@/shared/TagsField';
@@ -33,14 +33,24 @@ import type { TaskPriority, TaskStatus } from '@/shared/types/models';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { PRIORITIES, STATUSES, tasksRepository, type TaskInput } from './tasksRepository';
 
-const blank = (): TaskInput => ({
+const DEFAULT_MINUTES = 30;
+
+/** Next quarter hour, so a new task starts with a real slot rather than an empty field. */
+function nextSlot(day?: string): string {
+  if (day) return `${day}T09:00`;
+  const d = new Date();
+  d.setMinutes(Math.ceil((d.getMinutes() + 1) / 15) * 15, 0, 0);
+  return toLocalDateTime(d);
+}
+
+const blank = (start = nextSlot()): TaskInput => ({
   title: '',
   description: '',
   status: 'todo',
   priority: 'medium',
-  startDate: null,
-  dueDate: null,
-  estimatedMinutes: null,
+  startDate: start,
+  dueDate: addMinutes(start, DEFAULT_MINUTES),
+  estimatedMinutes: DEFAULT_MINUTES,
   placeId: null,
   memoryId: null,
   tags: [],
@@ -57,15 +67,17 @@ export function TaskFormPage() {
   const categories = useCategories();
   // "Ajouter une tâche" from a memory or a calendar day starts linked / dated.
   const [start] = useState<TaskInput>(() => ({
-    ...blank(),
+    ...blank(nextSlot(params.get('due')?.match(/^\d{4}-\d{2}-\d{2}$/)?.[0])),
     memoryId: params.get('memory'),
-    dueDate: params.get('due')?.match(/^\d{4}-\d{2}-\d{2}$/)?.[0] ?? null,
   }));
   const [value, setValue] = useState(start);
   const [initial, setInitial] = useState(() => JSON.stringify(start));
   const [newSub, setNewSub] = useState('');
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState(false);
+  const [planError, setPlanError] = useState(false);
+  // The end follows start + duration until the user sets it by hand.
+  const [dueByHand, setDueByHand] = useState(false);
   const tagSuggestions = useQuery(() => tasksRepository().tags(), []);
   // ponytail: 100 latest memories to link; add a search picker if users need older ones.
   const memories = useQuery(() => memoriesRepository().list({}, 100), []);
@@ -91,20 +103,46 @@ export function TaskFormPage() {
         };
         setValue(loaded);
         setInitial(JSON.stringify(loaded));
+        setDueByHand(
+          !!task.dueDate &&
+            !(
+              isMoment(task.startDate) &&
+              task.estimatedMinutes &&
+              task.dueDate === addMinutes(task.startDate!, task.estimatedMinutes)
+            ),
+        );
       }, reportError);
   }, [id]);
 
   const set = (patch: Partial<TaskInput>) => setValue((v) => ({ ...v, ...patch }));
+  /** Start or duration changed: move the end along unless it was set by hand. */
+  const plan = (patch: Pick<TaskInput, 'startDate' | 'estimatedMinutes'>) =>
+    setValue((v) => {
+      const next = { ...v, ...patch };
+      if (!dueByHand && isMoment(next.startDate) && next.estimatedMinutes) {
+        next.dueDate = addMinutes(next.startDate!, next.estimatedMinutes);
+      }
+      return next;
+    });
   const dirty = JSON.stringify(value) !== initial;
   usePickedPlace((placeId) => set({ placeId }));
   const reversed = Boolean(value.startDate && value.dueDate && value.dueDate < value.startDate);
   const hours = value.estimatedMinutes ? Math.floor(value.estimatedMinutes / 60) : '';
   const minutes = value.estimatedMinutes ? value.estimatedMinutes % 60 : '';
   const setEstimate = (h: number, m: number) =>
-    set({ estimatedMinutes: h * 60 + m > 0 ? Math.min(h * 60 + m, 100_000) : null });
+    plan({
+      startDate: value.startDate,
+      estimatedMinutes: h * 60 + m > 0 ? Math.min(h * 60 + m, 100_000) : null,
+    });
+  const missing = {
+    start: !isMoment(value.startDate),
+    estimate: !value.estimatedMinutes,
+    due: !isMoment(value.dueDate),
+  };
 
   async function save() {
     if (!value.title.trim()) return setTitleError(true);
+    if (missing.start || missing.estimate || missing.due) return setPlanError(true);
     if (reversed) return;
     setSaving(true);
     const subtasks = newSub.trim()
@@ -267,25 +305,17 @@ export function TaskFormPage() {
 
           <section className="ap-group">
             <h3 className="ap-group__label">{t('tasks.planning')}</h3>
-            <div className="ap-row-2">
-              <DateField
-                label={t('tasks.start')}
-                value={value.startDate}
-                clearLabel={t('tasks.start.clear')}
-                onChange={(startDate) => set({ startDate })}
-              />
-              <DateField
-                label={t('tasks.due')}
-                value={value.dueDate}
-                min={value.startDate ?? undefined}
-                clearLabel={t('tasks.due.clear')}
-                invalid={reversed}
-                onChange={(dueDate) => set({ dueDate })}
-              />
-            </div>
-            {reversed && (
+            <MomentField
+              label={t('tasks.start')}
+              value={value.startDate}
+              invalid={planError && missing.start}
+              onChange={(startDate) =>
+                plan({ startDate, estimatedMinutes: value.estimatedMinutes })
+              }
+            />
+            {planError && missing.start && (
               <p className="ap-error" role="alert">
-                {t('tasks.due.beforeStart')}
+                {t('tasks.start.required')}
               </p>
             )}
             <fieldset className="ap-field ap-estimate">
@@ -322,6 +352,27 @@ export function TaskFormPage() {
                 <span aria-hidden>min</span>
               </label>
             </fieldset>
+            {planError && missing.estimate && (
+              <p className="ap-error" role="alert">
+                {t('tasks.estimate.required')}
+              </p>
+            )}
+            <MomentField
+              label={t('tasks.due')}
+              value={value.dueDate}
+              min={isMoment(value.startDate) ? value.startDate! : undefined}
+              invalid={reversed || (planError && missing.due)}
+              hint={dueByHand ? undefined : t('tasks.due.auto')}
+              onChange={(dueDate) => {
+                setDueByHand(true);
+                set({ dueDate });
+              }}
+            />
+            {(reversed || (planError && missing.due)) && (
+              <p className="ap-error" role="alert">
+                {t(reversed ? 'tasks.due.beforeStart' : 'tasks.due.required')}
+              </p>
+            )}
           </section>
 
           <PlacePicker
@@ -463,38 +514,31 @@ export function TaskFormPage() {
   );
 }
 
-/** Optional date with a clear button. */
-function DateField(props: {
+/** Bare dates come from tasks saved before times existed: the form asks for the time again. */
+const isMoment = (s: string | null) => !!s && s.length === 16;
+
+/** Required day and time ('YYYY-MM-DDTHH:mm'). */
+function MomentField(props: {
   label: string;
   value: string | null;
   min?: string;
-  clearLabel: string;
   invalid?: boolean;
+  hint?: string;
   onChange(value: string | null): void;
 }) {
   return (
-    <label className="ap-field">
+    <label className="ap-field ap-moment">
       <span className="ap-field__label">{props.label}</span>
-      <span className="ap-due">
-        <input
-          className="ap-input"
-          type="date"
-          value={props.value ?? ''}
-          min={props.min}
-          aria-invalid={props.invalid}
-          onChange={(e) => props.onChange(e.target.value || null)}
-        />
-        {props.value && (
-          <button
-            type="button"
-            className="ap-iconbtn"
-            aria-label={props.clearLabel}
-            onClick={() => props.onChange(null)}
-          >
-            <IonIcon icon={closeOutline} aria-hidden />
-          </button>
-        )}
-      </span>
+      <input
+        className="ap-input"
+        type="datetime-local"
+        required
+        value={isMoment(props.value) ? props.value! : ''}
+        min={props.min}
+        aria-invalid={props.invalid}
+        onChange={(e) => props.onChange(e.target.value.slice(0, 16) || null)}
+      />
+      {props.hint && <span className="ap-toggle__hint">{props.hint}</span>}
     </label>
   );
 }

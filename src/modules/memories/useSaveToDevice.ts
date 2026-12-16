@@ -4,6 +4,7 @@ import { usePinGuard } from '@/modules/security/usePinGuard';
 import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import type { MediaType } from '@/shared/types/models';
+import { memoriesRepository } from './memoriesRepository';
 
 export interface SavableMedia {
   id: string;
@@ -36,6 +37,8 @@ export function useSaveToDevice() {
           m.mimeType,
           COLLECTION[m.type],
         );
+        // "Tout enregistrer dans la galerie" will not copy it a second time.
+        await memoriesRepository().markGallerySaved(m.id);
       } catch (error) {
         reportError(error);
         failed++;

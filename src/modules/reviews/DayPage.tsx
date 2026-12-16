@@ -54,6 +54,24 @@ export function DayPage() {
       {r && s && (
         <article className="ap-review">
           <p className="ap-review__date">{formatLongDate(date)}</p>
+          {/* What I did today comes first: it is why the day is opened from home. */}
+          <section className="ap-review__block">
+            <label className="ap-group__label" htmlFor="review-note">
+              {t('review.note')}
+            </label>
+            <textarea
+              id="review-note"
+              className="ap-input ap-input--area"
+              rows={3}
+              placeholder={t('review.note.placeholder')}
+              value={note ?? r.userNote ?? ''}
+              onChange={(e) => setNote(e.target.value)}
+              onBlur={() => {
+                if (note === null || note === (r.userNote ?? '')) return setNote(null);
+                void save({ userNote: note }).then(() => setNote(null));
+              }}
+            />
+          </section>
           {s.memoryCount === 0 && s.tasksDone === 0 ? (
             <EmptyState
               icon={cafeOutline}
@@ -128,24 +146,6 @@ export function DayPage() {
               )}
             </>
           )}
-
-          <section className="ap-review__block">
-            <label className="ap-group__label" htmlFor="review-note">
-              {t('review.note')}
-            </label>
-            <textarea
-              id="review-note"
-              className="ap-input ap-input--area"
-              rows={3}
-              placeholder={t('review.note.placeholder')}
-              value={note ?? r.userNote ?? ''}
-              onChange={(e) => setNote(e.target.value)}
-              onBlur={() => {
-                if (note === null || note === (r.userNote ?? '')) return setNote(null);
-                void save({ userNote: note }).then(() => setNote(null));
-              }}
-            />
-          </section>
 
           {memories.length > 0 && (
             <section className="ap-review__block ap-review__block--flush">

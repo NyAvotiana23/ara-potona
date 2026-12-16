@@ -209,6 +209,18 @@ CREATE INDEX idx_tasks_start ON tasks(start_date) WHERE start_date IS NOT NULL;
     // JSON array of theme names, e.g. '["amour","vie"]'.
     sql: `ALTER TABLE quotes ADD COLUMN themes TEXT NOT NULL DEFAULT '[]';`,
   },
+  {
+    version: 4,
+    name: 'media_gallery_copy',
+    // origin: taken in the app, or picked from the phone's gallery (already there, never copied
+    // back). Rows from before this version cannot tell: they count as taken. gallery_saved_at:
+    // when this file was copied to the phone's gallery, so it is never copied twice.
+    sql: `
+ALTER TABLE media ADD COLUMN origin TEXT NOT NULL DEFAULT 'captured'
+  CHECK (origin IN ('captured', 'imported'));
+ALTER TABLE media ADD COLUMN gallery_saved_at TEXT;
+`,
+  },
 ];
 
 /**

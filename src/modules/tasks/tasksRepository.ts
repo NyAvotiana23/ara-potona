@@ -1,6 +1,12 @@
 import { getDb, transaction, type Db, type SqlValue } from '@/infrastructure/database/db';
 import { AppError } from '@/shared/errors';
-import type { LocalDate, Task, TaskPriority, TaskStatus } from '@/shared/types/models';
+import type {
+  LocalDate,
+  LocalDateTime,
+  Task,
+  TaskPriority,
+  TaskStatus,
+} from '@/shared/types/models';
 
 export const STATUSES: TaskStatus[] = ['todo', 'in_progress', 'done'];
 export const PRIORITIES: TaskPriority[] = ['low', 'medium', 'high'];
@@ -8,12 +14,12 @@ export const PRIORITIES: TaskPriority[] = ['low', 'medium', 'high'];
 export interface TaskSummary {
   id: string;
   title: string;
-  dueDate: LocalDate | null;
+  dueDate: LocalDateTime | null;
 }
 
 export interface TaskFilters {
   text?: string;
-  /** Open tasks whose due date is before `today`. */
+  /** Open tasks whose due moment is past (see isOverdue). */
   lateOnly?: boolean;
   priority?: TaskPriority;
   tag?: string;
@@ -25,8 +31,8 @@ export interface TaskCard {
   title: string;
   status: TaskStatus;
   priority: TaskPriority;
-  startDate: LocalDate | null;
-  dueDate: LocalDate | null;
+  startDate: LocalDateTime | null;
+  dueDate: LocalDateTime | null;
   estimatedMinutes: number | null;
   memoryId: string | null;
   subtasks: number;
@@ -46,9 +52,9 @@ export interface TaskInput {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
-  startDate: LocalDate | null;
+  startDate: LocalDateTime | null;
   /** Deadline (échéance); not before startDate. */
-  dueDate: LocalDate | null;
+  dueDate: LocalDateTime | null;
   estimatedMinutes: number | null;
   placeId: string | null;
   memoryId: string | null;
@@ -102,9 +108,14 @@ const CARD_COLUMNS = `t.*,
   (SELECT group_concat(g.name, char(31)) FROM task_tags tt JOIN tags g ON g.id = tt.tag_id
    WHERE tt.task_id = t.id) AS tag_names`;
 
-/** A missing or reversed range is stored as given by the one date that makes sense. */
+const MOMENT = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+
+/** Start and due as given; a reversed range or a malformed moment is refused. */
 function dates(input: Pick<TaskInput, 'startDate' | 'dueDate'>) {
   const { startDate, dueDate } = input;
+  if ([startDate, dueDate].some((d) => d !== null && !MOMENT.test(d))) {
+    throw new AppError('validation', 'Malformed task date');
+  }
   if (startDate && dueDate && dueDate < startDate) {
     throw new AppError('validation', 'Due date before start date');
   }
@@ -194,20 +205,20 @@ export function tasksRepository(db: Db = getDb()) {
   }
 
   return {
-    /** Open top-level tasks that matter today: high priority, or due by `today`. */
+    /** Open top-level tasks that matter today: high priority, or due by the end of `today`. */
     async important(today: LocalDate, limit = 3): Promise<TaskSummary[]> {
       const rows = await db.query<{ id: string; title: string; due_date: string | null }>(
         `SELECT id, title, due_date FROM tasks
          WHERE status != 'done' AND parent_task_id IS NULL
-           AND (priority = 'high' OR (due_date IS NOT NULL AND due_date <= ?))
+           AND (priority = 'high' OR (due_date IS NOT NULL AND substr(due_date, 1, 10) <= ?))
          ORDER BY due_date IS NULL, due_date, sort_order LIMIT ?`,
         [today, limit],
       );
       return rows.map((r) => ({ id: r.id, title: r.title, dueDate: r.due_date }));
     },
 
-    /** Top-level tasks for the board, in column order. */
-    async board(filters: TaskFilters, today: LocalDate): Promise<TaskCard[]> {
+    /** Top-level tasks for the board, in column order. `now` is a LocalDateTime. */
+    async board(filters: TaskFilters, now: LocalDateTime): Promise<TaskCard[]> {
       const parts = ['t.parent_task_id IS NULL'];
       const params: SqlValue[] = [];
       const text = filters.text?.trim();
@@ -219,8 +230,10 @@ export function tasksRepository(db: Db = getDb()) {
         params.push(like(text), like(text), like(text), like(text));
       }
       if (filters.lateOnly) {
-        parts.push("t.status <> 'done' AND t.due_date IS NOT NULL AND t.due_date < ?");
-        params.push(today);
+        // Same rule as isOverdue: a bare date is late only from the next day.
+        parts.push(`t.status <> 'done' AND t.due_date IS NOT NULL AND CASE
+          WHEN length(t.due_date) > 10 THEN t.due_date < ? ELSE t.due_date < substr(?, 1, 10) END`);
+        params.push(now, now);
       }
       if (filters.priority) {
         parts.push('t.priority = ?');
@@ -251,8 +264,8 @@ export function tasksRepository(db: Db = getDb()) {
       >(
         `SELECT ${CARD_COLUMNS} FROM tasks t
          WHERE t.parent_task_id IS NULL
-           AND COALESCE(t.start_date, t.due_date) <= ?
-           AND COALESCE(t.due_date, t.start_date) >= ?
+           AND substr(COALESCE(t.start_date, t.due_date), 1, 10) <= ?
+           AND substr(COALESCE(t.due_date, t.start_date), 1, 10) >= ?
          ORDER BY t.status = 'done', COALESCE(t.due_date, t.start_date), t.sort_order`,
         [to, from],
       );

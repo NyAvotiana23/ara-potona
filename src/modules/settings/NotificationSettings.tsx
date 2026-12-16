@@ -1,15 +1,19 @@
 import { IonIcon, IonItem, IonLabel, IonList, IonToggle, useIonToast } from '@ionic/react';
 import {
   alarmOutline,
+  batteryHalfOutline,
+  helpCircleOutline,
   notificationsOffOutline,
   paperPlaneOutline,
   timerOutline,
 } from 'ionicons/icons';
 import {
+  batteryRestricted,
   exactAlarmsAllowed,
   isNative,
   notificationPermission,
   openExactAlarmSettings,
+  requestBatteryExemption,
   requestNotificationPermission,
   testNotification,
 } from '@/infrastructure/native';
@@ -30,7 +34,11 @@ export function NotificationSettings() {
   );
   // Re-read on every invalidate(), which also runs when the app comes back from Settings.
   const status = useQuery(
-    async () => ({ permission: await notificationPermission(), exact: await exactAlarmsAllowed() }),
+    async () => ({
+      permission: await notificationPermission(),
+      exact: await exactAlarmsAllowed(),
+      battery: await batteryRestricted(),
+    }),
     [],
   );
 
@@ -104,6 +112,15 @@ export function NotificationSettings() {
           </IonLabel>
         </IonItem>
       )}
+      {status.data?.permission === 'granted' && status.data.battery && (
+        <IonItem button detail lines="none" onClick={() => void requestBatteryExemption()}>
+          <IonIcon slot="start" icon={batteryHalfOutline} aria-hidden />
+          <IonLabel className="ion-text-wrap">
+            {t('notif.battery')}
+            <p>{t('notif.battery.hint')}</p>
+          </IonLabel>
+        </IonItem>
+      )}
       {data?.map((p) => {
         const time = DEFAULT_TIMES[p.kind] ? (p.time ?? DEFAULT_TIMES[p.kind]!) : null;
         return (
@@ -132,6 +149,22 @@ export function NotificationSettings() {
         <IonItem button detail={false} lines="none" onClick={() => void test()}>
           <IonIcon slot="start" icon={paperPlaneOutline} aria-hidden />
           <IonLabel>{t('notif.test')}</IonLabel>
+        </IonItem>
+      )}
+      {isNative && (
+        // The browser opens it, on demand: the app itself makes no network call for this.
+        <IonItem
+          href="https://dontkillmyapp.com"
+          target="_blank"
+          rel="noreferrer"
+          detail
+          lines="none"
+        >
+          <IonIcon slot="start" icon={helpCircleOutline} aria-hidden />
+          <IonLabel className="ion-text-wrap">
+            {t('notif.help')}
+            <p>{t('notif.help.hint')}</p>
+          </IonLabel>
         </IonItem>
       )}
       <IonItem routerLink="/reminders" detail lines="none">

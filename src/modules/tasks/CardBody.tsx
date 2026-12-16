@@ -6,13 +6,13 @@ import {
   flagOutline,
   hourglassOutline,
 } from 'ionicons/icons';
-import { formatMinutes, formatShortDate } from '@/shared/dates';
+import { formatMinutes, formatShortDateTime, isOverdue } from '@/shared/dates';
 import { t } from '@/shared/i18n';
 import type { TaskCard } from './tasksRepository';
 
 /** Title and meta line of a task card (board and calendar). */
-export function CardBody({ card, today }: { card: TaskCard; today: string }) {
-  const late = card.status !== 'done' && !!card.dueDate && card.dueDate < today;
+export function CardBody({ card }: { card: TaskCard }) {
+  const late = card.status !== 'done' && !!card.dueDate && isOverdue(card.dueDate);
   return (
     <>
       <span className="ap-task__title">{card.title}</span>
@@ -27,8 +27,8 @@ export function CardBody({ card, today }: { card: TaskCard; today: string }) {
           <span className="ap-task__due" data-late={late}>
             <IonIcon icon={calendarOutline} aria-hidden />
             {late
-              ? t('tasks.late', { date: formatShortDate(card.dueDate) })
-              : formatShortDate(card.dueDate)}
+              ? t('tasks.late', { date: formatShortDateTime(card.dueDate) })
+              : formatShortDateTime(card.dueDate)}
           </span>
         )}
         {card.estimatedMinutes && (

@@ -22,7 +22,7 @@ import {
 } from 'ionicons/icons';
 import { useState } from 'react';
 import { useCategories } from '@/modules/categories/useCategories';
-import { AddMemoryFab, EmptyState } from '@/shared/components';
+import { EmptyState, QuickAddFab } from '@/shared/components';
 import { t } from '@/shared/i18n';
 import { useQuery } from '@/shared/useQuery';
 import {
@@ -170,7 +170,7 @@ export function MemoriesPage() {
       ) : view === 'favorites' && favSort === 'category' ? (
         <CategoryGroups items={list} categories={categories.list} byId={categories.byId} />
       ) : (
-        <Timeline items={list} categories={categories.byId} />
+        <Timeline items={list} categories={categories.byId} linkDays />
       );
   }
 
@@ -290,7 +290,7 @@ export function MemoriesPage() {
             </button>
           </div>
         ) : (
-          <AddMemoryFab />
+          <QuickAddFab />
         )}
       </IonContent>
       <FiltersSheet

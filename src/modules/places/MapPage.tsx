@@ -12,7 +12,7 @@ import {
 } from 'ionicons/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AddMemoryFab, AppLink, EmptyState, PageLayout } from '@/shared/components';
+import { QuickAddFab, AppLink, EmptyState, PageLayout } from '@/shared/components';
 import { formatShortDate } from '@/shared/dates';
 import { t, tp } from '@/shared/i18n';
 import { MediaImage } from '@/shared/MediaImage';
@@ -146,7 +146,16 @@ export function MapPage() {
   return (
     <PageLayout
       title={t('tab.map')}
-      fab={<AddMemoryFab />}
+      fab={
+        <QuickAddFab
+          placeHref={() => {
+            const m = map.current;
+            if (!m) return '/places/new';
+            const c = m.getCenter();
+            return `/places/new?at=${c.lat.toFixed(5)},${c.lng.toFixed(5)},${m.getZoom()}`;
+          }}
+        />
+      }
       actions={
         <>
           <IonButton onClick={askSaveZone} disabled={!!saving} aria-label={t('map.zone.title')}>

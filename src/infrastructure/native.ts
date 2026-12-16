@@ -52,14 +52,42 @@ export async function pickPhoto(source: 'camera' | 'gallery'): Promise<Photo | n
   }
 }
 
-/** Several photos from the gallery; [] when cancelled or denied. Returns webPaths. */
-export async function pickGalleryPhotos(limit = 10): Promise<string[]> {
-  try {
-    const { photos } = await Camera.pickImages({ quality: 90, limit, correctOrientation: true });
-    return photos.map((p) => p.webPath);
-  } catch {
-    return [];
-  }
+/* ---------- Camera app video + mixed gallery picker (CapturePlugin.java) ---------- */
+
+/** A video already stored privately by the plugin, with its poster and duration. */
+export interface NativeVideo {
+  kind: 'video';
+  id: string;
+  filePath: string;
+  thumbnailPath: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  durationMs: number | null;
+}
+
+export type PickedItem = NativeVideo | { kind: 'photo'; webPath: string } | { kind: 'failed' };
+
+const Capture = registerPlugin<{
+  video(): Promise<NativeVideo | { cancelled: true; denied?: boolean }>;
+  pick(): Promise<{ items: (NativeVideo | { kind: 'photo'; uri: string } | { kind: 'failed' })[] }>;
+}>('Capture');
+
+/** Opens the phone's camera app in video mode. Null when cancelled; 'denied' without camera. */
+export async function captureVideo(): Promise<NativeVideo | 'denied' | null> {
+  const r = await Capture.video();
+  if ('cancelled' in r) return r.denied ? 'denied' : null;
+  return r;
+}
+
+/**
+ * The system photo picker, photos and videos together. Videos come back stored; photos as a
+ * webPath for importPhoto (which re-encodes them).
+ */
+export async function pickGalleryMedia(): Promise<PickedItem[]> {
+  const { items } = await Capture.pick();
+  return items.map((i) =>
+    i.kind === 'photo' ? { kind: 'photo', webPath: Capacitor.convertFileSrc(i.uri) } : i,
+  );
 }
 
 /* ---------- Geolocation (foreground, on demand only) ---------- */
@@ -209,7 +237,9 @@ const DeviceSave = registerPlugin<{
     mimeType: string;
     collection: DeviceCollection;
   }): Promise<{ uri: string }>;
-  exportZip(o: { name: string; entries: ZipEntry[] }): Promise<{ uri: string }>;
+  exportZip(o: { name: string; entries: ZipEntry[]; checksums?: string }): Promise<{ uri: string }>;
+  printHtml(o: { html: string; name: string }): Promise<void>;
+  importZip(): Promise<{ cancelled: true } | { dir: string; sha256: Record<string, string> }>;
 }>('DeviceSave');
 
 /** Browser fallback (dev): a normal download. */
@@ -239,11 +269,122 @@ export async function saveToDevice(
   );
 }
 
-/** Writes a zip to Download/Ara-Potona, streamed natively. Android only. */
-export async function writeZip(name: string, entries: ZipEntry[]): Promise<void> {
+/**
+ * Writes a zip to Download/Ara-Potona, streamed natively. `checksums` names a last entry listing
+ * the SHA-256 of every other one. Android only.
+ */
+export async function writeZip(
+  name: string,
+  entries: ZipEntry[],
+  checksums?: string,
+): Promise<void> {
   if (!isNative) throw new AppError('unsupported', 'Export needs the Android app');
-  await DeviceSave.exportZip({ name, entries });
+  await DeviceSave.exportZip({ name, entries, checksums });
 }
+
+/**
+ * System picker for a zip, unpacked natively into `dir` (under MEDIA_DIRECTORY) with the SHA-256
+ * of each entry. Null when the user cancels. Android only.
+ */
+export async function pickZip(): Promise<{ dir: string; sha256: Record<string, string> } | null> {
+  if (!isNative) throw new AppError('unsupported', 'Import needs the Android app');
+  const result = await DeviceSave.importZip();
+  return 'dir' in result ? result : null;
+}
+
+/**
+ * System print dialog on an HTML page ("Enregistrer au format PDF"). Relative URLs point inside
+ * MEDIA_DIRECTORY. Browser fallback (dev): the page in a new tab, to print from there.
+ */
+export async function printHtml(html: string, name: string): Promise<void> {
+  if (isNative) {
+    await DeviceSave.printHtml({ html, name });
+    return;
+  }
+  window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
+}
+
+/* ---------- Voice note transcription, on the phone (TranscriberPlugin.java) ---------- */
+
+const Transcriber = registerPlugin<{
+  status(): Promise<{ supported: boolean; installed: boolean; bytes: number }>;
+  download(): Promise<void>;
+  remove(): Promise<void>;
+  transcribe(o: { path: string }): Promise<{ text: string }>;
+  addListener(
+    event: 'progress',
+    fn: (e: { received: number; total: number }) => void,
+  ): Promise<{ remove(): Promise<void> }>;
+}>('Transcriber');
+
+export const transcriber = {
+  /** Unsupported in the browser and on 32-bit phones: the user can still type the text. */
+  async status(): Promise<{ supported: boolean; installed: boolean; bytes: number }> {
+    if (!isNative) return { supported: false, installed: false, bytes: 0 };
+    try {
+      return await Transcriber.status();
+    } catch {
+      return { supported: false, installed: false, bytes: 0 };
+    }
+  },
+  /** Downloads the model once; `progress` gets 0..1. */
+  async download(progress: (ratio: number) => void): Promise<void> {
+    const listener = await Transcriber.addListener('progress', (e) =>
+      progress(e.received / e.total),
+    );
+    try {
+      await Transcriber.download();
+    } finally {
+      void listener.remove();
+    }
+  },
+  remove: () => Transcriber.remove(),
+  /** `path` is a private audio file (relative to MEDIA_DIRECTORY). */
+  transcribe: async (path: string) => (await Transcriber.transcribe({ path })).text,
+};
+
+/* ---------- Voice notes recorded natively, screen off included (RecorderPlugin.java) ---------- */
+
+export interface NativeTake {
+  id: string;
+  filePath: string;
+  mimeType: string;
+  sizeBytes: number;
+  durationMs: number | null;
+}
+
+export const Recorder = registerPlugin<{
+  start(): Promise<{ started: boolean }>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  stop(o: { keep: boolean }): Promise<{ take: NativeTake | null }>;
+  status(): Promise<{ state: 'idle' | 'recording' | 'paused'; elapsedMs: number }>;
+  unclaimed(): Promise<{ take: NativeTake | null }>;
+  claim(): Promise<void>;
+  addListener(
+    event: 'stopped',
+    fn: (take: NativeTake) => void,
+  ): Promise<{ remove(): Promise<void> }>;
+}>('Recorder');
+
+/* ---------- Battery optimisation (PowerPlugin.java) ---------- */
+
+const Power = registerPlugin<{
+  status(): Promise<{ exempt: boolean }>;
+  requestExemption(): Promise<void>;
+}>('Power');
+
+/** True when Android may delay notifications to save battery. Never prompts. */
+export async function batteryRestricted(): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    return !(await Power.status()).exempt;
+  } catch {
+    return false;
+  }
+}
+
+export const requestBatteryExemption = () => Power.requestExemption();
 
 /* ---------- Biometrics (Android BiometricPrompt; never touches biometric data) ---------- */
 

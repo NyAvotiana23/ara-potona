@@ -9,6 +9,7 @@ import {
   IonTitle,
   IonToggle,
   IonToolbar,
+  useIonActionSheet,
   useIonAlert,
   useIonRouter,
   useIonToast,
@@ -19,7 +20,14 @@ import { Controller, useWatch } from 'react-hook-form';
 import { useLocation, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { deleteFiles, importPhoto, importVideo } from '@/infrastructure/media';
-import { pickGalleryPhotos, pickPhoto } from '@/infrastructure/native';
+import {
+  captureVideo,
+  isNative,
+  pickGalleryMedia,
+  pickPhoto,
+  Recorder,
+  type NativeVideo,
+} from '@/infrastructure/native';
 import { CategoryIcon, catStyle } from '@/modules/categories/CategoryIcon';
 import { useCategories } from '@/modules/categories/useCategories';
 import { currentTimezone, toLocalDate, toLocalTime } from '@/shared/dates';
@@ -31,13 +39,18 @@ import { tasksRepository } from '@/modules/tasks/tasksRepository';
 import { TagsField } from '@/shared/TagsField';
 import { useZodForm } from '@/shared/useZodForm';
 import { PlacePicker, usePickedPlace } from '@/modules/places/PlacePicker';
+import { mirrorIfEnabled } from '@/modules/settings/gallery';
 import { AudioClip, AudioRecorder } from './Audio';
 import {
   memoriesRepository,
   type AudioFile,
+  type MediaOrigin,
   type PhotoFile,
   type VideoFile,
 } from './memoriesRepository';
+
+/** Taken here or picked from the phone's gallery; drafts from older versions lack it. */
+const origin = z.enum(['captured', 'imported']).optional();
 
 const schema = z.object({
   categoryId: z.string().min(1, t('form.category.required')),
@@ -55,6 +68,7 @@ const schema = z.object({
       thumbnailPath: z.string().nullable(),
       mimeType: z.string(),
       sizeBytes: z.number().nullable(),
+      origin: origin,
     }),
   ),
   placeId: z.string().nullable(),
@@ -66,6 +80,7 @@ const schema = z.object({
       mimeType: z.string(),
       sizeBytes: z.number().nullable(),
       durationMs: z.number().nullable(),
+      origin: origin,
     }),
   ),
   audios: z.array(
@@ -75,6 +90,7 @@ const schema = z.object({
       mimeType: z.string(),
       sizeBytes: z.number().nullable(),
       durationMs: z.number().nullable(),
+      origin: origin,
     }),
   ),
 });
@@ -137,7 +153,9 @@ export function MemoryFormPage() {
   const photos = useWatch({ control, name: 'photos' });
   const videos = useWatch({ control, name: 'videos' });
   const audios = useWatch({ control, name: 'audios' });
-  const videoInput = useRef<HTMLInputElement>(null);
+  // Browser (dev) stand-in for the native picker: photos and videos from a file input.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [sheet] = useIonActionSheet();
   const values = useWatch({ control });
 
   // Load the memory (edit) or restore the draft (new).
@@ -220,6 +238,21 @@ export function MemoryFormPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Opened from the launch prompt: a voice note stopped while the app was closed. Runs after the
+  // draft restore above, so it is added to it rather than overwritten.
+  useEffect(() => {
+    if (id || params.get('recording') !== '1') return;
+    Recorder.unclaimed()
+      .then(({ take }) => {
+        if (take && !getValues('audios').some((a) => a.id === take.id)) {
+          addAudio({ ...take, origin: 'captured' });
+        }
+        return Recorder.claim();
+      })
+      .catch(reportError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Back from "Nouveau lieu" opened by the place picker: that place is the memory's place.
   usePickedPlace((placeId) => setValue('placeId', placeId, { shouldDirty: true }));
 
@@ -278,20 +311,110 @@ export function MemoryFormPage() {
     });
   }
 
-  async function addPhotos(source: 'camera' | 'gallery') {
-    const paths =
-      source === 'camera'
-        ? [(await pickPhoto('camera'))?.webPath].filter((p): p is string => !!p)
-        : await pickGalleryPhotos();
-    setImporting((n) => n + paths.length);
-    for (const path of paths) {
+  function addPhoto(file: PhotoFile) {
+    fresh.current.add(file.id);
+    setValue('photos', [...getValues('photos'), file], { shouldDirty: true });
+  }
+
+  function addVideo(file: VideoFile) {
+    fresh.current.add(file.id);
+    setValue('videos', [...getValues('videos'), file], { shouldDirty: true });
+  }
+
+  const fromNative = (v: NativeVideo, from: MediaOrigin): VideoFile => ({
+    id: v.id,
+    filePath: v.filePath,
+    thumbnailPath: v.thumbnailPath,
+    mimeType: v.mimeType,
+    sizeBytes: v.sizeBytes,
+    durationMs: v.durationMs,
+    origin: from,
+  });
+
+  /** "Prendre": the phone's camera app, in photo or video mode. */
+  function take() {
+    void sheet({
+      header: t('form.media.take'),
+      buttons: [
+        { text: t('form.media.photo'), icon: cameraOutline, handler: () => void takePhoto() },
+        { text: t('form.media.video'), icon: videocamOutline, handler: () => void takeVideo() },
+        { text: t('action.cancel'), role: 'cancel' },
+      ],
+    });
+  }
+
+  async function takePhoto() {
+    const path = (await pickPhoto('camera'))?.webPath;
+    if (!path) return;
+    setImporting((n) => n + 1);
+    try {
+      addPhoto({ ...(await importPhoto(path)), origin: 'captured' });
+    } catch (error) {
+      reportError(error);
+      void toast({ message: t('error.photo'), duration: 3000 });
+    } finally {
+      setImporting((n) => n - 1);
+    }
+  }
+
+  async function takeVideo() {
+    if (!isNative) return fileInput.current?.click();
+    try {
+      const video = await captureVideo();
+      if (video === 'denied') {
+        void toast({ message: t('form.media.cameraDenied'), duration: 4000 });
+      } else if (video) addVideo(fromNative(video, 'captured'));
+    } catch (error) {
+      reportError(error);
+      void toast({ message: t('error.video'), duration: 3000 });
+    }
+  }
+
+  /** "Galerie": the system picker, photos and videos together; they are already in the gallery. */
+  async function fromGallery() {
+    if (!isNative) return fileInput.current?.click();
+    let failed = 0;
+    try {
+      const items = await pickGalleryMedia();
+      setImporting((n) => n + items.length);
+      for (const item of items) {
+        try {
+          if (item.kind === 'photo') {
+            addPhoto({ ...(await importPhoto(item.webPath)), origin: 'imported' });
+          } else if (item.kind === 'video') addVideo(fromNative(item, 'imported'));
+          else failed++;
+        } catch (error) {
+          reportError(error);
+          failed++;
+        } finally {
+          setImporting((n) => n - 1);
+        }
+      }
+    } catch (error) {
+      reportError(error);
+      failed++;
+    }
+    if (failed) void toast({ message: t('form.media.someFailed'), duration: 3000 });
+  }
+
+  async function addFiles(files: FileList | null) {
+    const list = [...(files ?? [])];
+    setImporting((n) => n + list.length);
+    for (const file of list) {
       try {
-        const file = await importPhoto(path);
-        fresh.current.add(file.id);
-        setValue('photos', [...getValues('photos'), file], { shouldDirty: true });
+        if (file.type.startsWith('video/'))
+          addVideo({ ...(await importVideo(file)), origin: 'imported' });
+        else {
+          const url = URL.createObjectURL(file);
+          try {
+            addPhoto({ ...(await importPhoto(url)), origin: 'imported' });
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        }
       } catch (error) {
         reportError(error);
-        void toast({ message: t('error.photo'), duration: 3000 });
+        void toast({ message: t('form.media.someFailed'), duration: 3000 });
       } finally {
         setImporting((n) => n - 1);
       }
@@ -306,23 +429,6 @@ export function MemoryFormPage() {
     );
     // Files of photos already saved are deleted only when the memory is saved.
     if (fresh.current.delete(p.id)) void deleteFiles([p.filePath, p.thumbnailPath ?? p.filePath]);
-  }
-
-  async function addVideos(files: FileList | null) {
-    const list = [...(files ?? [])];
-    setImporting((n) => n + list.length);
-    for (const file of list) {
-      try {
-        const video = await importVideo(file);
-        fresh.current.add(video.id);
-        setValue('videos', [...getValues('videos'), video], { shouldDirty: true });
-      } catch (error) {
-        reportError(error);
-        void toast({ message: t('error.video'), duration: 3000 });
-      } finally {
-        setImporting((n) => n - 1);
-      }
-    }
   }
 
   function removeVideo(v: VideoFile) {
@@ -370,6 +476,8 @@ export function MemoryFormPage() {
         fresh.current.clear();
         reset(v);
         invalidate();
+        // After the commit, in the background: a failed copy never blocks the memory.
+        void mirrorIfEnabled().catch(reportError);
         if (id) router.goBack();
         void toast({ message: t(id ? 'form.updated' : 'form.saved'), duration: 2000 });
       } catch (error) {
@@ -479,39 +587,22 @@ export function MemoryFormPage() {
           <section className="ap-group">
             <h3 className="ap-group__label">{t('form.visuals')}</h3>
             <div className="ap-photos">
-              <button
-                type="button"
-                className="ap-photos__add"
-                onClick={() => void addPhotos('camera')}
-              >
+              <button type="button" className="ap-photos__add" onClick={take}>
                 <IonIcon icon={cameraOutline} aria-hidden />
                 {t('form.photos.camera')}
               </button>
-              <button
-                type="button"
-                className="ap-photos__add"
-                onClick={() => void addPhotos('gallery')}
-              >
+              <button type="button" className="ap-photos__add" onClick={() => void fromGallery()}>
                 <IonIcon icon={imagesOutline} aria-hidden />
                 {t('form.photos.gallery')}
               </button>
-              <button
-                type="button"
-                className="ap-photos__add"
-                onClick={() => videoInput.current?.click()}
-              >
-                <IonIcon icon={videocamOutline} aria-hidden />
-                {t('form.videos.add')}
-              </button>
-              {/* The WebView's chooser offers both the camera and the gallery for video. */}
               <input
-                ref={videoInput}
+                ref={fileInput}
                 type="file"
-                accept="video/*"
+                accept="image/*,video/*"
                 multiple
                 hidden
                 onChange={(e) => {
-                  void addVideos(e.target.files);
+                  void addFiles(e.target.files);
                   e.target.value = '';
                 }}
               />

@@ -1,5 +1,5 @@
 import { IonIcon } from '@ionic/react';
-import { checkmark, heart } from 'ionicons/icons';
+import { checkmark, chevronForward, heart } from 'ionicons/icons';
 import type { CategoryWithCount } from '@/modules/categories/categoriesRepository';
 import { CategoryIcon, catStyle } from '@/modules/categories/CategoryIcon';
 import { AppLink } from '@/shared/components';
@@ -78,29 +78,44 @@ function Entry({
 export function Timeline({
   items,
   categories,
+  linkDays = false,
 }: {
   items: MemoryListItem[];
   categories: Categories;
+  /** Day headers open that day's review (/day/:date). */
+  linkDays?: boolean;
 }) {
   return (
     <div className="ap-timeline">
-      {groupBy(items, (m) => m.localDate).map(([date, entries]) => (
-        <section key={date} className="ap-day" aria-label={`${dayName(date)} ${date}`}>
-          <header className="ap-day__head">
+      {groupBy(items, (m) => m.localDate).map(([date, entries]) => {
+        const head = (
+          <>
             <span className="ap-day__num">{dayOfMonth(date)}</span>
             <span className="ap-day__meta">
               <span className="ap-day__name">{dayName(date)}</span>
               <span className="ap-day__month">{formatMonthYear(date)}</span>
             </span>
             <span className="ap-day__count">{tp('memories.count', entries.length)}</span>
-          </header>
-          <ol className="ap-rail">
-            {entries.map((m) => (
-              <Entry key={m.id} m={m} categories={categories} />
-            ))}
-          </ol>
-        </section>
-      ))}
+          </>
+        );
+        return (
+          <section key={date} className="ap-day" aria-label={`${dayName(date)} ${date}`}>
+            {linkDays ? (
+              <AppLink href={`/day/${date}`} className="ap-day__head ap-day__head--link">
+                {head}
+                <IonIcon icon={chevronForward} className="ap-day__go" aria-hidden />
+              </AppLink>
+            ) : (
+              <header className="ap-day__head">{head}</header>
+            )}
+            <ol className="ap-rail">
+              {entries.map((m) => (
+                <Entry key={m.id} m={m} categories={categories} />
+              ))}
+            </ol>
+          </section>
+        );
+      })}
     </div>
   );
 }

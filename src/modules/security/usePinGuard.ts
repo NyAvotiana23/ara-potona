@@ -1,5 +1,5 @@
 import { useIonAlert, useIonToast } from '@ionic/react';
-import { t } from '@/shared/i18n';
+import { t, type MessageKey } from '@/shared/i18n';
 import { lock, refusal } from './lock';
 
 /**
@@ -11,13 +11,13 @@ export function usePinGuard() {
   const [alert] = useIonAlert();
   const [toast] = useIonToast();
 
-  return async function guard(always: boolean): Promise<boolean> {
+  return async function guard(always: boolean, message?: MessageKey): Promise<boolean> {
     const config = await lock.load();
     if (!config || (!always && !config.guardDeviceSave)) return true;
     return new Promise<boolean>((resolve) => {
       void alert({
         header: t('guard.title'),
-        message: t(always ? 'guard.export' : 'guard.save'),
+        message: t(message ?? (always ? 'guard.export' : 'guard.save')),
         backdropDismiss: false,
         inputs: [
           {

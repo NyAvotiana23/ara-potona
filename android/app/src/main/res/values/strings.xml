@@ -4,4 +4,9 @@
     <string name="title_activity_main">Ara-Potona</string>
     <string name="package_name">mg.arapotona.app</string>
     <string name="custom_url_scheme">mg.arapotona.app</string>
+    <!-- Never the memory's content: the lock screen shows these (AGENTS.md rule 5). -->
+    <string name="recording_channel">Enregistrement vocal</string>
+    <string name="recording_title">Enregistrement en cours</string>
+    <string name="recording_paused">Enregistrement en pause</string>
+    <string name="recording_stop">Arrêter</string>
 </resources>

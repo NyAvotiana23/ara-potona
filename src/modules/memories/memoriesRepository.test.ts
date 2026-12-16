@@ -160,6 +160,20 @@ describe('audio and places', () => {
     expect((await mem.list())[0]?.photoCount).toBe(1);
   });
 
+  it('keeps a voice note transcription across edits, only on audio', async () => {
+    const { mem, list } = await setup();
+    const form = input({ categoryId: list[0]!.id, photos: [photo('p')], audios: [clip('a')] });
+    const id = await mem.create(form);
+    await mem.setTranscription('a', '  Bonjour  ');
+    await mem.setTranscription('p', 'not a voice note');
+    await mem.update(id, form);
+    const text = (await mem.get(id))?.media.map((m) => [m.id, m.transcription]);
+    expect(text).toEqual([
+      ['p', null],
+      ['a', 'Bonjour'],
+    ]);
+  });
+
   it('links memories to places and detaches them when a place goes', async () => {
     const { db, mem, list } = await setup();
     const { placesRepository } = await import('@/modules/places/placesRepository');
@@ -191,5 +205,22 @@ describe('audio and places', () => {
     expect(await places.update(pid, { ...place, coverMediaPath: 'media/covers/c.jpg' })).toBeNull();
     expect(await places.remove(pid)).toBe('media/covers/c.jpg');
     expect((await mem.get(m))?.placeId).toBeNull();
+  });
+
+  it('lists only taken, uncopied, visible media for the gallery', async () => {
+    const { db, mem, list } = await setup();
+    const categoryId = list[0]!.id;
+    const shown = await mem.create(
+      input({
+        categoryId,
+        photos: [photo('taken'), { ...photo('picked'), origin: 'imported' }],
+      }),
+    );
+    const hidden = await mem.create(input({ categoryId, photos: [photo('secret')] }));
+    await db.run('UPDATE memories SET is_hidden = 1 WHERE id = ?', [hidden]);
+    expect((await mem.galleryPending()).map((m) => m.id)).toEqual(['taken']);
+    await mem.markGallerySaved('taken');
+    expect(await mem.galleryPending()).toEqual([]);
+    expect(shown).toBeTruthy();
   });
 });

@@ -7,7 +7,7 @@ import {
 } from '@/infrastructure/native';
 import { quotesRepository } from '@/modules/quotes/quotesRepository';
 import { planReminder, remindersRepository } from '@/modules/reminders/remindersRepository';
-import { parseLocalDate, toLocalDate } from '@/shared/dates';
+import { parseLocalDate, parseLocalDateTime, toLocalDateTime } from '@/shared/dates';
 import { t, tp } from '@/shared/i18n';
 import type { LocalTime, NotificationKind, NotificationPreference } from '@/shared/types/models';
 
@@ -15,18 +15,17 @@ import type { LocalTime, NotificationKind, NotificationPreference } from '@/shar
 export const DEFAULT_TIMES: Partial<Record<NotificationKind, LocalTime>> = {
   daily_review: '19:00',
   memory_anniversary: '09:00',
-  task: '09:00', // automatic reminder on a task's due date
 };
 
 /**
- * Notification ids: 1 daily review, 100–129 anniversaries, 200–263 task due dates, 300–359
+ * Notification ids: 1 daily review, 100–129 anniversaries, 200–263 task starts, 300–359
  * quote changes, >= 32000
  * reminders (see planReminder).
  */
 const DAILY_IDS = { daily_review: 1 } as const;
 const QUOTE_ID = 300;
 const ANNIVERSARY_ID = 100;
-const DUE_ID = 200;
+const START_ID = 200;
 /** Anniversaries planned ahead; re-planned at every launch and resume. */
 const ANNIVERSARY_DAYS = 30;
 
@@ -141,17 +140,14 @@ async function plan(now: Date): Promise<void> {
   }
 
   if (taskOn !== null) {
-    const time = hm(taskOn);
-    const due = await remindersRepository().dueTasks(toLocalDate(now));
-    for (const [i, task] of due.entries()) {
-      const at = parseLocalDate(task.dueDate);
-      at.setHours(time.hour, time.minute);
-      if (at <= now) continue;
+    const starting = await remindersRepository().startingTasks(toLocalDateTime(now));
+    for (const [i, task] of starting.entries()) {
       list.push({
-        id: DUE_ID + i,
-        at,
-        title: task.title,
-        body: t('notif.task.body'),
+        id: START_ID + i,
+        at: parseLocalDateTime(task.startDate),
+        // Generic: the task's title never shows on the lock screen.
+        title: t('notif.taskStart.title'),
+        body: t('notif.taskStart.body'),
         route: `/tasks/${task.id}`,
       });
     }

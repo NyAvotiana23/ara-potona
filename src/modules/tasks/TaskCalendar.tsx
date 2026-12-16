@@ -2,7 +2,7 @@ import { IonIcon } from '@ionic/react';
 import { addOutline } from 'ionicons/icons';
 import { useState } from 'react';
 import { AppLink } from '@/shared/components';
-import { formatLongDate, toLocalDate } from '@/shared/dates';
+import { formatLongDate, isOverdue, toLocalDate } from '@/shared/dates';
 import { t, tp } from '@/shared/i18n';
 import { currentMonth, MonthCalendar, monthRange } from '@/shared/MonthCalendar';
 import { useQuery } from '@/shared/useQuery';
@@ -11,7 +11,8 @@ import { tasksRepository, type TaskCard } from './tasksRepository';
 
 /** A task covers every day from its start to its due date (or the one it has). */
 const covers = (c: TaskCard, date: string) =>
-  (c.startDate ?? c.dueDate)! <= date && date <= (c.dueDate ?? c.startDate)!;
+  (c.startDate ?? c.dueDate)!.slice(0, 10) <= date &&
+  date <= (c.dueDate ?? c.startDate)!.slice(0, 10);
 
 /** Tasks by month: the same calendar as memories; a day lists what is planned on it. */
 export function TaskCalendar() {
@@ -52,7 +53,7 @@ export function TaskCalendar() {
                     data-state={
                       c.status === 'done'
                         ? 'done'
-                        : c.dueDate && c.dueDate < today
+                        : c.dueDate && isOverdue(c.dueDate)
                           ? 'late'
                           : 'open'
                     }
@@ -70,7 +71,7 @@ export function TaskCalendar() {
             {onDay.map((c) => (
               <li key={c.id} className="ap-task" data-done={c.status === 'done'}>
                 <AppLink href={`/tasks/${c.id}`} className="ap-task__link">
-                  <CardBody card={c} today={today} />
+                  <CardBody card={c} />
                 </AppLink>
               </li>
             ))}

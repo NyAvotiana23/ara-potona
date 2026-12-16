@@ -4,6 +4,7 @@ import {
   IonContent,
   IonFab,
   IonFabButton,
+  IonFabList,
   IonHeader,
   IonIcon,
   IonPage,
@@ -11,7 +12,7 @@ import {
   IonToolbar,
   useIonRouter,
 } from '@ionic/react';
-import { add } from 'ionicons/icons';
+import { add, bookOutline, checkboxOutline, locationOutline } from 'ionicons/icons';
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
 import { profileRepository } from '@/modules/settings/profile';
 import { Avatar } from '@/shared/Avatar';
@@ -75,12 +76,31 @@ export function EmptyState(props: {
 }
 
 /** Quick "add memory" action, reachable from every main section (PRD 3.2). */
-export function AddMemoryFab() {
+/**
+ * The + on every main tab: the same three shortcuts everywhere (task, memory, place).
+ * `placeHref` lets the map open the new place where the user is looking.
+ */
+export function QuickAddFab({ placeHref }: { placeHref?: () => string }) {
+  const router = useIonRouter();
   return (
     <IonFab slot="fixed" vertical="bottom" horizontal="end">
-      <IonFabButton routerLink="/memories/new" aria-label={t('action.addMemory')}>
+      <IonFabButton aria-label={t('action.add')}>
         <IonIcon icon={add} aria-hidden />
       </IonFabButton>
+      <IonFabList side="top">
+        <IonFabButton routerLink="/tasks/new" aria-label={t('tasks.new')}>
+          <IonIcon icon={checkboxOutline} aria-hidden />
+        </IonFabButton>
+        <IonFabButton routerLink="/memories/new" aria-label={t('action.addMemory')}>
+          <IonIcon icon={bookOutline} aria-hidden />
+        </IonFabButton>
+        <IonFabButton
+          aria-label={t('places.new')}
+          onClick={() => router.push(placeHref?.() ?? '/places/new')}
+        >
+          <IonIcon icon={locationOutline} aria-hidden />
+        </IonFabButton>
+      </IonFabList>
     </IonFab>
   );
 }

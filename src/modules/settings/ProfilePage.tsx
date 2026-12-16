@@ -13,23 +13,33 @@ import {
 } from '@ionic/react';
 import {
   archiveOutline,
+  calendarOutline,
+  bookOutline,
   chatbubbleEllipsesOutline,
+  downloadOutline,
   journalOutline,
   lockClosedOutline,
+  micOffOutline,
   pricetagsOutline,
 } from 'ionicons/icons';
 import { useState } from 'react';
 import { env } from '@/app/configuration/env';
-import { writeZip } from '@/infrastructure/native';
+import { printHtml, transcriber, writeZip } from '@/infrastructure/native';
+import { megabytes } from '@/modules/memories/Transcript';
 import { usePinGuard } from '@/modules/security/usePinGuard';
 import { Avatar } from '@/shared/Avatar';
 import { reportError } from '@/shared/errors';
 import { QUOTE_ON_HOME } from '@/modules/quotes/quotesRepository';
 import { PageLayout } from '@/shared/components';
-import { t } from '@/shared/i18n';
+import { formatLongDate, toLocalDate } from '@/shared/dates';
+import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import type { ThemePreference } from '@/shared/types/models';
+import { buildAlbum } from './album';
+import { CHECKSUMS_FILE, previewImport } from './backup';
 import { buildExport } from './exportData';
+import { discardBackup, pickBackup, restoreBackup } from './importData';
+import { GallerySettings } from './GallerySettings';
 import { NotificationSettings } from './NotificationSettings';
 import { NAME_MAX, profileRepository } from './profile';
 import { settingsRepository } from './settingsRepository';
@@ -39,7 +49,8 @@ export function ProfilePage() {
   const { theme, setTheme } = useThemeStore();
   const quoteOnHome = useQuery(() => settingsRepository().get(QUOTE_ON_HOME, true), []);
   const name = useQuery(() => profileRepository().name(), []);
-  const [exporting, setExporting] = useState(false);
+  const model = useQuery(() => transcriber.status(), []);
+  const [busy, setBusy] = useState<'export' | 'album' | 'import' | null>(null);
   const [alert] = useIonAlert();
   const [toast] = useIonToast();
   const guard = usePinGuard();
@@ -70,18 +81,106 @@ export function ProfilePage() {
     });
   }
 
-  async function exportData() {
-    if (exporting || !(await guard(true))) return;
-    setExporting(true);
+  async function exportData(period?: { from: string; to: string }) {
+    if (busy || !(await guard(true))) return;
+    setBusy('export');
     try {
-      const zip = await buildExport({ name: name.data ?? null, appVersion: env.version });
-      await writeZip(zip.name, zip.entries);
+      const zip = await buildExport(
+        { name: name.data ?? null, appVersion: env.version },
+        undefined,
+        undefined,
+        period,
+      );
+      await writeZip(zip.name, zip.entries, zip.name.replace(/\.zip$/, `/${CHECKSUMS_FILE}`));
       void toast({ message: t('export.done', { name: zip.name }), duration: 5000 });
     } catch (error) {
       reportError(error);
       void toast({ message: t('export.failed'), duration: 5000, color: 'danger' });
     } finally {
-      setExporting(false);
+      setBusy(null);
+    }
+  }
+
+  async function makeAlbum(period: { from: string; to: string }) {
+    if (busy || !(await guard(true))) return;
+    setBusy('album');
+    try {
+      const album = await buildAlbum(period, name.data ?? null);
+      if (!album.count) {
+        void toast({ message: t('album.empty'), duration: 4000 });
+        return;
+      }
+      await printHtml(album.html, `ara-potona-${period.from}-au-${period.to}`);
+    } catch (error) {
+      reportError(error);
+      void toast({ message: t('export.failed'), duration: 5000, color: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function askPeriod(header: string, then: (period: { from: string; to: string }) => void) {
+    const today = toLocalDate(new Date());
+    void alert({
+      header,
+      message: t('export.period.hint'),
+      inputs: [
+        { name: 'from', type: 'date', value: `${today.slice(0, 4)}-01-01`, max: today },
+        { name: 'to', type: 'date', value: today, max: today },
+      ],
+      buttons: [
+        { text: t('action.cancel'), role: 'cancel' },
+        {
+          text: t('export.period.go'),
+          handler: (d: { from?: string; to?: string }) => {
+            if (!d.from || !d.to || d.from > d.to) return false;
+            then({ from: d.from, to: d.to });
+          },
+        },
+      ],
+    });
+  }
+
+  async function importData() {
+    if (busy) return;
+    setBusy('import');
+    try {
+      const picked = await pickBackup();
+      if (!picked) return;
+      if (typeof picked === 'string') {
+        void toast({ message: t(`import.${picked}`), duration: 6000, color: 'danger' });
+        return;
+      }
+      const s = await previewImport(picked.backup);
+      const confirmed = await new Promise<boolean>((resolve) => {
+        void alert({
+          header: t('import.confirm.title'),
+          message: t('import.confirm.body', {
+            date: formatLongDate(toLocalDate(new Date(picked.backup.exportedAt))),
+            memories: tp('import.memories', s.memories),
+            fresh: s.newMemories,
+            places: s.places,
+            tasks: s.tasks,
+          }),
+          backdropDismiss: false,
+          buttons: [
+            { text: t('action.cancel'), role: 'cancel', handler: () => resolve(false) },
+            { text: t('import.confirm.go'), handler: () => resolve(true) },
+          ],
+        });
+      });
+      if (!confirmed) {
+        await discardBackup(picked.dir);
+        return;
+      }
+      const added = await restoreBackup(picked);
+      invalidate();
+      void toast({ message: tp('import.done', added), duration: 5000 });
+    } catch (error) {
+      reportError(error);
+      void toast({ message: t('import.failed'), duration: 6000, color: 'danger' });
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -127,20 +226,67 @@ export function ProfilePage() {
         </IonItem>
       </IonList>
       <NotificationSettings />
+      <GallerySettings />
       <IonList inset>
         <IonItem lines="none">
           <IonLabel>
             <h2>{t('profile.data')}</h2>
           </IonLabel>
         </IonItem>
-        <IonItem button detail={false} disabled={exporting} onClick={() => void exportData()}>
+        <IonItem button detail={false} disabled={!!busy} onClick={() => void exportData()}>
           <IonIcon slot="start" icon={archiveOutline} aria-hidden />
           <IonLabel>
             {t('export.title')}
             <p>{t('export.hint')}</p>
           </IonLabel>
-          {exporting && <IonSpinner slot="end" name="crescent" aria-label={t('loading')} />}
+          {busy === 'export' && <IonSpinner slot="end" name="crescent" aria-label={t('loading')} />}
         </IonItem>
+        <IonItem
+          button
+          detail={false}
+          disabled={!!busy}
+          onClick={() => askPeriod(t('export.period'), (p) => void exportData(p))}
+        >
+          <IonIcon slot="start" icon={calendarOutline} aria-hidden />
+          <IonLabel>
+            {t('export.period')}
+            <p>{t('export.period.short')}</p>
+          </IonLabel>
+        </IonItem>
+        <IonItem
+          button
+          detail={false}
+          disabled={!!busy}
+          onClick={() => askPeriod(t('album.action'), (p) => void makeAlbum(p))}
+        >
+          <IonIcon slot="start" icon={bookOutline} aria-hidden />
+          <IonLabel>
+            {t('album.action')}
+            <p>{t('album.hint')}</p>
+          </IonLabel>
+          {busy === 'album' && <IonSpinner slot="end" name="crescent" aria-label={t('loading')} />}
+        </IonItem>
+        <IonItem button detail={false} disabled={!!busy} onClick={() => void importData()}>
+          <IonIcon slot="start" icon={downloadOutline} aria-hidden />
+          <IonLabel>
+            {t('import.title')}
+            <p>{t('import.hint')}</p>
+          </IonLabel>
+          {busy === 'import' && <IonSpinner slot="end" name="crescent" aria-label={t('loading')} />}
+        </IonItem>
+        {model.data?.installed && (
+          <IonItem
+            button
+            detail={false}
+            onClick={() => void transcriber.remove().then(() => invalidate(), reportError)}
+          >
+            <IonIcon slot="start" icon={micOffOutline} aria-hidden />
+            <IonLabel>
+              {t('transcript.model.remove')}
+              <p>{t('transcript.model.removeHint', { size: megabytes(model.data.bytes) })}</p>
+            </IonLabel>
+          </IonItem>
+        )}
       </IonList>
       <IonList inset>
         <IonItem lines="none">

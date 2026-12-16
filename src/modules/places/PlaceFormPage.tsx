@@ -69,6 +69,7 @@ export function PlaceFormPage() {
   const params = new URLSearchParams(useLocation().search);
   // Opened from a memory/task place picker: go back there with this place chosen.
   const pick = params.get('pick') === '1';
+  const [startAt] = useState(() => params.get('at'));
   const router = useIonRouter();
   const [toast] = useIonToast();
   const [alert] = useIonAlert();
@@ -112,7 +113,11 @@ export function PlaceFormPage() {
   useEffect(() => {
     if (!mapEl.current) return;
     const m = createMap(mapEl.current);
-    m.setView(DEFAULT_CENTER, 12);
+    // Opened from the map's +: start where the user was looking, without guessing a pin.
+    const [lat, lng, zoom] = (startAt ?? '').split(',').map(Number);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Number.isFinite(zoom)) {
+      m.setView([lat!, lng!], Math.min(zoom!, 18));
+    } else m.setView(DEFAULT_CENTER, 12);
     m.on('click', (e: L.LeafletMouseEvent) =>
       set({
         latitude: Number(e.latlng.lat.toFixed(6)),
@@ -124,7 +129,7 @@ export function PlaceFormPage() {
       m.remove();
       map.current = null;
     };
-  }, []);
+  }, [startAt]);
 
   // Keep the pin in sync with the coordinates.
   useEffect(() => {

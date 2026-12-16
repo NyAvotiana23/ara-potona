@@ -20,8 +20,14 @@ import { QUOTE_ON_HOME, quotesRepository } from '@/modules/quotes/quotesReposito
 import { profileRepository } from '@/modules/settings/profile';
 import { settingsRepository } from '@/modules/settings/settingsRepository';
 import { tasksRepository } from '@/modules/tasks/tasksRepository';
-import { AddMemoryFab, AppLink, EmptyState, PageLayout } from '@/shared/components';
-import { formatLongDate, formatShortDate, toLocalDate } from '@/shared/dates';
+import { QuickAddFab, AppLink, EmptyState, PageLayout } from '@/shared/components';
+import {
+  formatLongDate,
+  formatShortDate,
+  formatShortDateTime,
+  isOverdue,
+  toLocalDate,
+} from '@/shared/dates';
 import { reportError } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
@@ -78,7 +84,7 @@ export function HomePage() {
   const hour = new Date().getHours();
 
   return (
-    <PageLayout title={t('app.name')} fab={<AddMemoryFab />}>
+    <PageLayout title={t('app.name')} fab={<QuickAddFab />}>
       <div className="ap-home">
         <header className="ap-home__hello">
           <h1>
@@ -86,7 +92,9 @@ export function HomePage() {
             {name.data ? `, ${name.data}` : ''}
           </h1>
           <p>
-            {formatLongDate(today)}
+            <AppLink href="/day/today" className="ap-link">
+              {formatLongDate(today)}
+            </AppLink>
             {todayCount.data ? ` · ${tp('home.today', todayCount.data)}` : ''}
           </p>
         </header>
@@ -165,8 +173,8 @@ export function HomePage() {
                     <IonIcon icon={checkboxOutline} aria-hidden />
                     <span>{task.title}</span>
                     {task.dueDate && (
-                      <span className="ap-tasklist__due" data-late={task.dueDate < today}>
-                        {formatShortDate(task.dueDate)}
+                      <span className="ap-tasklist__due" data-late={isOverdue(task.dueDate)}>
+                        {formatShortDateTime(task.dueDate)}
                       </span>
                     )}
                   </AppLink>
@@ -202,7 +210,7 @@ export function HomePage() {
         (recent.data?.length ?? 0) > 0 && (
           <section className="ap-home__block">
             <h2 className="ap-home__h ap-home__pad">{t('home.recent')}</h2>
-            <Timeline items={recent.data!} categories={categories.byId} />
+            <Timeline items={recent.data!} categories={categories.byId} linkDays />
           </section>
         )
       )}
