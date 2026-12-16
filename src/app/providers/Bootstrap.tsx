@@ -9,10 +9,11 @@ import { categoriesRepository } from '@/modules/categories/categoriesRepository'
 import { quotesRepository } from '@/modules/quotes/quotesRepository';
 import { reviewsRepository } from '@/modules/reviews/reviewsRepository';
 import { notificationsRepository } from '@/modules/settings/dailyNotifications';
+import { LOCALE_SETTING, settingsRepository } from '@/modules/settings/settingsRepository';
 import { useThemeStore } from '@/modules/settings/themeStore';
 import { EmptyState } from '@/shared/components';
 import { AppError, reportError } from '@/shared/errors';
-import { t } from '@/shared/i18n';
+import { setLocale, t } from '@/shared/i18n';
 import { toLocalDate, toLocalTime } from '@/shared/dates';
 
 async function bootstrap(): Promise<void> {
@@ -20,6 +21,8 @@ async function bootstrap(): Promise<void> {
     const db = await openCapacitorDb();
     await migrate(db);
     setDb(db);
+    // Before anything is named: system categories and the notification channel use it.
+    setLocale(await settingsRepository(db).get(LOCALE_SETTING, 'fr'));
     await categoriesRepository(db).ensureSystem();
   } catch (cause) {
     throw new AppError('db_init', 'Database bootstrap failed', { cause });

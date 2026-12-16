@@ -55,33 +55,6 @@ export const ICONS: Record<string, string> = {
   briefcase: briefcaseOutline,
 };
 
-export const ICON_LABELS: Record<string, string> = {
-  sunny: 'Soleil',
-  heart: 'Cœur',
-  sparkles: 'Étincelles',
-  leaf: 'Feuille',
-  trophy: 'Trophée',
-  rainy: 'Pluie',
-  thunderstorm: 'Orage',
-  cloud: 'Nuage',
-  bulb: 'Ampoule',
-  ellipse: 'Cercle',
-  happy: 'Sourire',
-  flower: 'Fleur',
-  'musical-notes': 'Musique',
-  airplane: 'Avion',
-  restaurant: 'Repas',
-  book: 'Livre',
-  people: 'Personnes',
-  home: 'Maison',
-  paw: 'Animal',
-  football: 'Sport',
-  camera: 'Photo',
-  gift: 'Cadeau',
-  school: 'École',
-  briefcase: 'Travail',
-};
-
 /** Sets `--c` so CSS can derive tints and ink from the category colour. */
 export const catStyle = (color: string) => ({ '--c': color }) as CSSProperties;
 

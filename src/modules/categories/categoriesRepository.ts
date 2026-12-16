@@ -1,5 +1,6 @@
 import { getDb, transaction, type Db } from '@/infrastructure/database/db';
 import { AppError } from '@/shared/errors';
+import { t, textIn, type Locale } from '@/shared/i18n';
 import type { Category } from '@/shared/types/models';
 
 /** Category colours: the PRD palette plus a few deeper tones for custom categories. */
@@ -45,16 +46,16 @@ export const CATEGORY_ICONS = [
 ] as const;
 
 export const SYSTEM_CATEGORIES = [
-  { key: 'joyeux', name: 'Joyeux', color: '#F5A524', icon: 'sunny' },
-  { key: 'reconnaissant', name: 'Reconnaissant', color: '#3FA06B', icon: 'leaf' },
-  { key: 'inspirant', name: 'Inspirant', color: '#3A8FD0', icon: 'sparkles' },
-  { key: 'amour', name: 'Amour', color: '#E6508A', icon: 'heart' },
-  { key: 'fierte', name: 'Fierté', color: '#F2704E', icon: 'trophy' },
-  { key: 'triste', name: 'Triste', color: '#6B7A8F', icon: 'rainy' },
-  { key: 'difficile', name: 'Difficile', color: '#B5763A', icon: 'thunderstorm' },
-  { key: 'reflexion', name: 'Réflexion', color: '#8B78D6', icon: 'cloud' },
-  { key: 'idee', name: 'Idée', color: '#2E9C9C', icon: 'bulb' },
-  { key: 'autre', name: 'Autre', color: '#C2558F', icon: 'ellipse' },
+  { key: 'joyeux', color: '#F5A524', icon: 'sunny' },
+  { key: 'reconnaissant', color: '#3FA06B', icon: 'leaf' },
+  { key: 'inspirant', color: '#3A8FD0', icon: 'sparkles' },
+  { key: 'amour', color: '#E6508A', icon: 'heart' },
+  { key: 'fierte', color: '#F2704E', icon: 'trophy' },
+  { key: 'triste', color: '#6B7A8F', icon: 'rainy' },
+  { key: 'difficile', color: '#B5763A', icon: 'thunderstorm' },
+  { key: 'reflexion', color: '#8B78D6', icon: 'cloud' },
+  { key: 'idee', color: '#2E9C9C', icon: 'bulb' },
+  { key: 'autre', color: '#C2558F', icon: 'ellipse' },
 ] as const;
 
 export interface CategoryInput {
@@ -113,7 +114,24 @@ export function categoriesRepository(db: Db = getDb()) {
             `INSERT OR IGNORE INTO categories
                (id, system_key, name, color, icon, sort_order, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [crypto.randomUUID(), c.key, c.name, c.color, c.icon, i, now, now],
+            [crypto.randomUUID(), c.key, t(`category.${c.key}`), c.color, c.icon, i, now, now],
+          );
+        }
+      });
+    },
+
+    /**
+     * After a language change, system categories still named as shipped in `from` take their
+     * name in `to`. A category the user renamed keeps its name.
+     */
+    relabelSystem(from: Locale, to: Locale): Promise<void> {
+      return transaction(db, async () => {
+        const now = new Date().toISOString();
+        for (const c of SYSTEM_CATEGORIES) {
+          const key = `category.${c.key}` as const;
+          await db.run(
+            'UPDATE categories SET name = ?, updated_at = ? WHERE system_key = ? AND name = ?',
+            [textIn(to, key), now, c.key, textIn(from, key)],
           );
         }
       });

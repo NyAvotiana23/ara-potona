@@ -1,10 +1,9 @@
 import { IonIcon } from '@ionic/react';
 import { chevronBack, chevronForward } from 'ionicons/icons';
 import type { ReactNode } from 'react';
-import { formatMonthYear, toLocalDate } from '@/shared/dates';
+import { formatMonthYear, toLocalDate, weekdayInitials } from '@/shared/dates';
 import { t } from '@/shared/i18n';
 
-const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export const currentMonth = () => toLocalDate(new Date()).slice(0, 7);
@@ -59,7 +58,7 @@ export function MonthCalendar(props: {
         </button>
       </header>
       <div className="ap-cal__grid">
-        {WEEKDAYS.map((d, i) => (
+        {weekdayInitials().map((d, i) => (
           <span key={i} className="ap-cal__wd" aria-hidden>
             {d}
           </span>

@@ -1,3 +1,4 @@
+import { intlLocale, t } from '@/shared/i18n';
 import type { LocalDate, LocalDateTime, LocalTime } from '@/shared/types/models';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -38,30 +39,41 @@ export const isOverdue = (due: LocalDateTime, now = new Date()): boolean =>
 
 export const currentTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
-const monthYear = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
-const longDate = new Intl.DateTimeFormat('fr-FR', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-const shortDate = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+/** Intl formatter built on first use and rebuilt if the language changed. */
+function formatter(options: Intl.DateTimeFormatOptions): () => Intl.DateTimeFormat {
+  let cached: { tag: string; f: Intl.DateTimeFormat } | undefined;
+  return () => {
+    if (cached?.tag !== intlLocale()) {
+      cached = { tag: intlLocale(), f: new Intl.DateTimeFormat(intlLocale(), options) };
+    }
+    return cached.f;
+  };
+}
 
-/** 'Aujourd’hui', 'Hier' or the weekday. */
+const weekday = formatter({ weekday: 'long' });
+const narrowWeekday = formatter({ weekday: 'narrow' });
+const monthYear = formatter({ month: 'long', year: 'numeric' });
+const longDate = formatter({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const shortDate = formatter({ day: 'numeric', month: 'short' });
+
+/** One-letter weekday names, Monday first (1 Jan 2024 was a Monday). */
+export const weekdayInitials = () =>
+  Array.from({ length: 7 }, (_, i) => narrowWeekday().format(new Date(2024, 0, 1 + i)));
+
+/** 'Today', 'Yesterday' or the weekday, in the current language. */
 export function dayName(s: LocalDate, today = new Date()): string {
   const d = parseLocalDate(s);
   const diff = Math.round(
     (parseLocalDate(toLocalDate(today)).getTime() - d.getTime()) / 86_400_000,
   );
-  if (diff === 0) return 'Aujourd’hui';
-  if (diff === 1) return 'Hier';
-  return weekday.format(d);
+  if (diff === 0) return t('date.today');
+  if (diff === 1) return t('date.yesterday');
+  return weekday().format(d);
 }
 
-export const formatMonthYear = (s: LocalDate) => monthYear.format(parseLocalDate(s));
-export const formatLongDate = (s: LocalDate) => longDate.format(parseLocalDate(s));
-export const formatShortDate = (s: LocalDate) => shortDate.format(parseLocalDate(s));
+export const formatMonthYear = (s: LocalDate) => monthYear().format(parseLocalDate(s));
+export const formatLongDate = (s: LocalDate) => longDate().format(parseLocalDate(s));
+export const formatShortDate = (s: LocalDate) => shortDate().format(parseLocalDate(s));
 /** '16 déc. · 09:30', or the day alone for a bare date. */
 export const formatShortDateTime = (s: LocalDateTime) =>
   s.length > 10 ? `${formatShortDate(s)} · ${s.slice(11, 16)}` : formatShortDate(s);

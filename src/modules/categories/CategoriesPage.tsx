@@ -15,7 +15,7 @@ import { addOutline, lockClosedOutline, reorderTwoOutline } from 'ionicons/icons
 import { useState } from 'react';
 import { PageLayout } from '@/shared/components';
 import { reportError } from '@/shared/errors';
-import { t, tp } from '@/shared/i18n';
+import { t, tp, type MessageKey } from '@/shared/i18n';
 import { invalidate } from '@/shared/useQuery';
 import {
   CATEGORY_COLORS,
@@ -24,7 +24,7 @@ import {
   type CategoryInput,
   type CategoryWithCount,
 } from './categoriesRepository';
-import { CategoryIcon, catStyle, ICON_LABELS, ICONS } from './CategoryIcon';
+import { CategoryIcon, catStyle, ICONS } from './CategoryIcon';
 import { useCategories } from './useCategories';
 
 type Editing = { category: CategoryWithCount | null } | null;
@@ -259,7 +259,7 @@ function CategoryEditor(props: { editing: Editing; others: CategoryWithCount[]; 
                   type="button"
                   role="radio"
                   aria-checked={value.icon === icon}
-                  aria-label={ICON_LABELS[icon]}
+                  aria-label={t(`icon.${icon}` as MessageKey)}
                   className="ap-iconpick__item"
                   onClick={() => setValue({ ...value, icon })}
                 >

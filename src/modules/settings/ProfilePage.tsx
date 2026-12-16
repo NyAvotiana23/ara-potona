@@ -23,6 +23,7 @@ import {
   pricetagsOutline,
 } from 'ionicons/icons';
 import { useState } from 'react';
+import { categoriesRepository } from '@/modules/categories/categoriesRepository';
 import { env } from '@/app/configuration/env';
 import { printHtml, transcriber, writeZip } from '@/infrastructure/native';
 import { megabytes } from '@/modules/memories/Transcript';
@@ -32,7 +33,7 @@ import { reportError } from '@/shared/errors';
 import { QUOTE_ON_HOME } from '@/modules/quotes/quotesRepository';
 import { PageLayout } from '@/shared/components';
 import { formatLongDate, toLocalDate } from '@/shared/dates';
-import { t, tp } from '@/shared/i18n';
+import { getLocale, LOCALES, t, tp, type Locale } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import type { ThemePreference } from '@/shared/types/models';
 import { buildAlbum } from './album';
@@ -42,7 +43,7 @@ import { discardBackup, pickBackup, restoreBackup } from './importData';
 import { GallerySettings } from './GallerySettings';
 import { NotificationSettings } from './NotificationSettings';
 import { NAME_MAX, profileRepository } from './profile';
-import { settingsRepository } from './settingsRepository';
+import { LOCALE_SETTING, settingsRepository } from './settingsRepository';
 import { useThemeStore } from './themeStore';
 
 export function ProfilePage() {
@@ -54,6 +55,19 @@ export function ProfilePage() {
   const [alert] = useIonAlert();
   const [toast] = useIonToast();
   const guard = usePinGuard();
+
+  async function changeLanguage(next: Locale) {
+    const prev = getLocale();
+    if (next === prev) return;
+    try {
+      await categoriesRepository().relabelSystem(prev, next);
+      await settingsRepository().set(LOCALE_SETTING, next);
+      // Every screen, date format and planned notification picks the language up on restart.
+      window.location.reload();
+    } catch (error) {
+      reportError(error);
+    }
+  }
 
   function rename() {
     void alert({
@@ -303,6 +317,24 @@ export function ProfilePage() {
             {(['light', 'dark', 'system'] as const).map((value) => (
               <IonSegmentButton key={value} value={value}>
                 <IonLabel>{t(`profile.theme.${value}`)}</IonLabel>
+              </IonSegmentButton>
+            ))}
+          </IonSegment>
+        </IonItem>
+        <IonItem lines="none">
+          <IonLabel>
+            <h2>{t('profile.language')}</h2>
+          </IonLabel>
+        </IonItem>
+        <IonItem lines="none">
+          <IonSegment
+            value={getLocale()}
+            onIonChange={(e) => void changeLanguage(e.detail.value as Locale)}
+            aria-label={t('profile.language')}
+          >
+            {LOCALES.map((value) => (
+              <IonSegmentButton key={value} value={value} lang={value}>
+                <IonLabel>{t(`profile.language.${value}`)}</IonLabel>
               </IonSegmentButton>
             ))}
           </IonSegment>

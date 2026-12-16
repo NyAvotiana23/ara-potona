@@ -53,7 +53,7 @@ import {
 const origin = z.enum(['captured', 'imported']).optional();
 
 const schema = z.object({
-  categoryId: z.string().min(1, t('form.category.required')),
+  categoryId: z.string().min(1, { error: () => t('form.category.required') }), // lazy: read after the language loads
   title: z.string().max(200),
   description: z.string().max(20_000),
   localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

@@ -1,5 +1,7 @@
 // ponytail: flat dictionary + t(); swap for i18next when plurals/interpolation get heavy.
 // Add a language: create a dictionary with the same keys and register it in `dictionaries`.
+import { en } from './i18n.en';
+
 const fr = {
   'app.name': 'Ara-Potona',
   'app.tagline': 'Être à l’heure dans sa vie.',
@@ -535,13 +537,16 @@ const fr = {
   'phoneGallery.off.body':
     'Les prochains médias resteront dans l’espace privé d’Ara-Potona. Les copies déjà dans ta galerie y restent : supprime-les depuis la galerie si tu veux.',
   'phoneGallery.off.confirm': 'Désactiver',
-  'phoneGallery.guard': 'Tes photos, vidéos et notes vocales vont devenir visibles dans la galerie.',
+  'phoneGallery.guard':
+    'Tes photos, vidéos et notes vocales vont devenir visibles dans la galerie.',
   'phoneGallery.all': 'Tout enregistrer dans la galerie',
-  'phoneGallery.all.hint': 'Une seule fois par fichier. Ce qui vient déjà de ta galerie est ignoré.',
+  'phoneGallery.all.hint':
+    'Une seule fois par fichier. Ce qui vient déjà de ta galerie est ignoré.',
   'phoneGallery.all.progress': 'Copie {done} / {total}',
   'phoneGallery.all.cancel': 'Arrêter',
   'phoneGallery.all.done': '{copied} fichiers copiés, {already} déjà dans la galerie.',
-  'phoneGallery.all.partial': '{copied} fichiers copiés, {failed} n’ont pas pu l’être. Réessaie plus tard.',
+  'phoneGallery.all.partial':
+    '{copied} fichiers copiés, {failed} n’ont pas pu l’être. Réessaie plus tard.',
   'phoneGallery.all.none': 'Ta galerie a déjà tout ({already} fichiers).',
   'security.guardSave': 'Code pour enregistrer dans la galerie',
   'security.guardSave.hint': 'L’export complet demande toujours le code.',
@@ -612,19 +617,73 @@ const fr = {
   'notif.test.body': 'Les notifications fonctionnent.',
   'notif.test.sent': 'Elle arrive dans 5 secondes.',
   'notif.test.failed': 'La notification d’essai n’a pas pu être planifiée.',
+  'profile.language': 'Langue',
+  'profile.language.fr': 'Français',
+  'profile.language.en': 'English',
+  'date.today': 'Aujourd’hui',
+  'date.yesterday': 'Hier',
+  'notif.channel': 'Rétrospectives, citations et rappels',
+
+  'category.joyeux': 'Joyeux',
+  'category.reconnaissant': 'Reconnaissant',
+  'category.inspirant': 'Inspirant',
+  'category.amour': 'Amour',
+  'category.fierte': 'Fierté',
+  'category.triste': 'Triste',
+  'category.difficile': 'Difficile',
+  'category.reflexion': 'Réflexion',
+  'category.idee': 'Idée',
+  'category.autre': 'Autre',
+
+  'icon.sunny': 'Soleil',
+  'icon.heart': 'Cœur',
+  'icon.sparkles': 'Étincelles',
+  'icon.leaf': 'Feuille',
+  'icon.trophy': 'Trophée',
+  'icon.rainy': 'Pluie',
+  'icon.thunderstorm': 'Orage',
+  'icon.cloud': 'Nuage',
+  'icon.bulb': 'Ampoule',
+  'icon.ellipse': 'Cercle',
+  'icon.happy': 'Sourire',
+  'icon.flower': 'Fleur',
+  'icon.musical-notes': 'Musique',
+  'icon.airplane': 'Avion',
+  'icon.restaurant': 'Repas',
+  'icon.book': 'Livre',
+  'icon.people': 'Personnes',
+  'icon.home': 'Maison',
+  'icon.paw': 'Animal',
+  'icon.football': 'Sport',
+  'icon.camera': 'Photo',
+  'icon.gift': 'Cadeau',
+  'icon.school': 'École',
+  'icon.briefcase': 'Travail',
 } as const;
 
 export type MessageKey = keyof typeof fr;
 
-const dictionaries: Record<string, Record<MessageKey, string>> = { fr };
-let locale = 'fr';
+export const LOCALES = ['fr', 'en'] as const;
+export type Locale = (typeof LOCALES)[number];
+
+const dictionaries: Record<Locale, Record<MessageKey, string>> = { fr, en };
+let locale: Locale = 'fr';
+
+export const getLocale = (): Locale => locale;
+/** BCP 47 tag for Intl: en-GB keeps day-month order and the 24 h clock the app already uses. */
+export const intlLocale = (): string => (locale === 'en' ? 'en-GB' : 'fr-FR');
 
 export function setLocale(next: string): void {
-  if (dictionaries[next]) locale = next;
+  if (!(LOCALES as readonly string[]).includes(next)) return;
+  locale = next as Locale;
+  if (typeof document !== 'undefined') document.documentElement.lang = locale;
 }
 
+/** The text of `key` in a given language, whatever the current one (relabelling defaults). */
+export const textIn = (lang: Locale, key: MessageKey): string => dictionaries[lang][key];
+
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
-  const text = dictionaries[locale]?.[key] ?? fr[key];
+  const text = dictionaries[locale][key] ?? fr[key];
   return vars ? text.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? '')) : text;
 }
 
@@ -634,5 +693,6 @@ type PluralBase<K> = K extends `${infer B}.one` ? B : never;
 export function tp(key: PluralBase<MessageKey>, n: number): string {
   const zero = `${key}.zero`;
   if (n === 0 && zero in fr) return t(zero as MessageKey);
-  return t(`${key}.${n > 1 ? 'other' : 'one'}` as MessageKey, { n });
+  const one = locale === 'en' ? n === 1 : n <= 1; // French counts 0 and 1 as singular
+  return t(`${key}.${one ? 'one' : 'other'}` as MessageKey, { n });
 }

@@ -46,12 +46,29 @@ import { t } from '@/shared/i18n';
 setupIonicReact({ mode: 'md' });
 
 const tabs = [
-  { path: '/home', icon: homeOutline, label: t('tab.home') },
-  { path: '/memories', icon: bookOutline, label: t('tab.memories') },
-  { path: '/map', icon: mapOutline, label: t('tab.map') },
-  { path: '/tasks', icon: checkboxOutline, label: t('tab.tasks') },
-  { path: '/profile', icon: personOutline, label: t('tab.profile') },
+  { path: '/home', icon: homeOutline, label: 'tab.home' as const },
+  { path: '/memories', icon: bookOutline, label: 'tab.memories' as const },
+  { path: '/map', icon: mapOutline, label: 'tab.map' as const },
+  { path: '/tasks', icon: checkboxOutline, label: 'tab.tasks' as const },
+  { path: '/profile', icon: personOutline, label: 'tab.profile' as const },
 ];
+
+/**
+ * Its own component so the labels are read at render, after Bootstrap set the language: JSX
+ * written inside App is evaluated before Bootstrap has run. IonTabs finds it by `slot`.
+ */
+function TabBar(props: { slot: 'bottom' }) {
+  return (
+    <IonTabBar {...props}>
+      {tabs.map((tab) => (
+        <IonTabButton key={tab.path} tab={tab.path.slice(1)} href={tab.path}>
+          <IonIcon icon={tab.icon} aria-hidden />
+          <IonLabel>{t(tab.label)}</IonLabel>
+        </IonTabButton>
+      ))}
+    </IonTabBar>
+  );
+}
 
 export function App() {
   return (
@@ -89,14 +106,7 @@ export function App() {
                     <Route path="/profile/security" element={<SecurityPage />} />
                     <Route path="*" element={<Navigate to="/home" replace />} />
                   </IonRouterOutlet>
-                  <IonTabBar slot="bottom">
-                    {tabs.map((tab) => (
-                      <IonTabButton key={tab.path} tab={tab.path.slice(1)} href={tab.path}>
-                        <IonIcon icon={tab.icon} aria-hidden />
-                        <IonLabel>{tab.label}</IonLabel>
-                      </IonTabButton>
-                    ))}
-                  </IonTabBar>
+                  <TabBar slot="bottom" />
                 </IonTabs>
               </IonReactRouter>
             </WelcomeGate>

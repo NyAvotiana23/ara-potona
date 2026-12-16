@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getDb, transaction, type Db, type SqlValue } from '@/infrastructure/database/db';
 import { settingsRepository } from '@/modules/settings/settingsRepository';
 import { toLocalDate } from '@/shared/dates';
+import { getLocale } from '@/shared/i18n';
 import type { LocalTime, Quote } from '@/shared/types/models';
 import { CORE_QUOTES } from './quotes';
 
@@ -309,7 +310,7 @@ export function quotesRepository(db: Db = getDb()) {
         authors.set(r.author ?? '', (authors.get(r.author ?? '') ?? 0) + 1);
       }
       const sort = (m: Map<string, number>) =>
-        [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr'));
+        [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], getLocale()));
       return { themes: sort(themes), authors: sort(authors) };
     },
 

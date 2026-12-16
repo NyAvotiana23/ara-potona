@@ -1,7 +1,7 @@
 {
   "name": "ara-potona",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "postinstall": "node -e \"require('fs').mkdirSync('public/assets',{recursive:true});require('fs').copyFileSync('node_modules/sql.js-jeep/dist/sql-wasm.wasm','public/assets/sql-wasm.wasm')\"",

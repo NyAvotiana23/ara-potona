@@ -1,5 +1,7 @@
 import { getDb, transaction, type Db } from '@/infrastructure/database/db';
 
+export const LOCALE_SETTING = 'locale';
+
 /** Key/value app preferences. Values are JSON-encoded. */
 export function settingsRepository(db: Db = getDb()) {
   return {

@@ -6,7 +6,7 @@
  */
 import { getDb, type Db } from '@/infrastructure/database/db';
 import { formatLongDate, formatMonthYear } from '@/shared/dates';
-import { t, tp } from '@/shared/i18n';
+import { getLocale, t, tp } from '@/shared/i18n';
 
 const escape = (s: string) =>
   s.replace(
@@ -110,7 +110,7 @@ ${
     from: formatLongDate(period.from),
     to: formatLongDate(period.to),
   });
-  const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+  const html = `<!DOCTYPE html><html lang="${getLocale()}"><head><meta charset="utf-8">
 <title>${escape(title)}</title><style>${CSS}</style></head><body>
 <h1>${escape(title)}</h1><p class="period">${escape(range)} · ${escape(tp('memories.count', memories.length))}</p>
 ${body}</body></html>`;

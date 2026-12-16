@@ -11,6 +11,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { toLocalDate, toLocalTime } from '@/shared/dates';
 import { AppError } from '@/shared/errors';
+import { t } from '@/shared/i18n';
 
 export const isNative = Capacitor.isNativePlatform();
 
@@ -116,7 +117,7 @@ export async function ensureNotificationChannel(): Promise<void> {
   await LocalNotifications.createChannel({
     id: NOTIFICATION_CHANNEL_ID,
     name: 'Ara-Potona',
-    description: 'Rétrospectives, citations et rappels',
+    description: t('notif.channel'),
     importance: 4,
   });
 }
