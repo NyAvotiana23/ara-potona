@@ -232,6 +232,7 @@ export function memoriesRepository(db: Db = getDb()) {
             f.origin ?? 'captured',
           ],
         );
+        known.add(f.id); // listed twice (drafts up to v0.4.1): one row, not a failed save
       }
     }
     return removed.flatMap((m) => [m.file_path, m.thumbnail_path].filter((p): p is string => !!p));

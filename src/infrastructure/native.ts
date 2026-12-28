@@ -368,7 +368,8 @@ export const Recorder = registerPlugin<{
   stop(o: { keep: boolean }): Promise<{ take: NativeTake | null }>;
   status(): Promise<{ state: 'idle' | 'recording' | 'paused'; elapsedMs: number }>;
   unclaimed(): Promise<{ take: NativeTake | null }>;
-  claim(): Promise<void>;
+  claim(o: { id: string }): Promise<void>;
+  /** Only takes ended outside the app (notification): stop() returns its own. */
   addListener(
     event: 'stopped',
     fn: (take: NativeTake) => void,

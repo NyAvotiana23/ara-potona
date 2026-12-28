@@ -232,6 +232,7 @@ const fr = {
   'audio.denied': 'Micro indisponible. Autorise-le dans les réglages pour enregistrer.',
   'audio.error': 'Cette note vocale n’a pas pu être enregistrée.',
   'form.when': 'Quand',
+  'form.when.required': 'Choisis une date et une heure pour ton souvenir.',
   'form.date': 'Date',
   'form.time': 'Heure',
   'form.favorite': 'Favori',

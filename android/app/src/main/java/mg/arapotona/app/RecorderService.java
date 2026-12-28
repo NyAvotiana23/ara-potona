@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.IBinder;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
+import org.json.JSONObject;
 
 /**
  * Foreground service (type microphone) that keeps a voice note recording with the screen off.
@@ -25,6 +26,9 @@ public class RecorderService extends Service {
     private static final String CHANNEL = "ara-potona-recording";
     private static final int NOTIFICATION_ID = 7001;
 
+    /** The take this instance was started for. */
+    private String takeId;
+
     /** Updates the notification (paused / recording) or lets the service leave once idle. */
     static void refresh(Context context) {
         try {
@@ -37,34 +41,46 @@ public class RecorderService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
-        if (ACTION_STOP.equals(action)) {
-            Recording.stop(this, true);
+        if (ACTION_STOP.equals(action)) finishTake();
+        boolean active = Recording.active();
+        // No action = startForegroundService: Android kills the app if startForeground does not
+        // follow, even when the take was already stopped in between (two quick taps).
+        if (active || action == null) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification(),
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0
+            );
         }
-        if (!Recording.active()) {
+        if (active) {
+            takeId = Recording.id();
+        } else {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-            stopSelf();
-            return START_NOT_STICKY;
+            stopSelf(startId); // not stopSelf(): a new take may have asked for the service meanwhile
         }
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification(),
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0
-        );
         return START_NOT_STICKY;
+    }
+
+    /** Ends the take from outside the app's own Stop button, and hands it to the open form. */
+    private void finishTake() {
+        JSONObject take = Recording.stop(this, true);
+        Recording.Listener listener = Recording.listener;
+        if (take != null && listener != null) listener.stopped(take);
     }
 
     /** Swiped away from recents: finish the file properly rather than leave it unreadable. */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        Recording.stop(this, true);
+        finishTake();
         stopSelf();
     }
 
     @Override
     public void onDestroy() {
-        // The system is tearing us down: an .m4a is only readable once stopped.
-        Recording.stop(this, true);
+        // The system is tearing us down: an .m4a is only readable once stopped. A newer take has
+        // its own service instance and must go on.
+        if (takeId != null && takeId.equals(Recording.id())) finishTake();
         super.onDestroy();
     }
 

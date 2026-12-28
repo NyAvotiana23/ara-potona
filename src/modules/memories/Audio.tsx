@@ -6,11 +6,11 @@
  */
 import { IonIcon, useIonToast } from '@ionic/react';
 import { closeOutline, micOutline, pause, play, stop, trashOutline } from 'ionicons/icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { mediaSrc, saveRecording } from '@/infrastructure/media';
 import { isNative, Recorder, type NativeTake } from '@/infrastructure/native';
 import { formatDuration } from '@/shared/dates';
-import { reportError } from '@/shared/errors';
+import { AppError, reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import type { AudioFile } from './memoriesRepository';
 import { Transcript } from './Transcript';
@@ -25,12 +25,35 @@ type Take = {
 
 const toFile = (take: NativeTake): AudioFile => ({ ...take, origin: 'captured' });
 
+export interface AudioRecorderHandle {
+  /** Ends and keeps a running take. False when it could not be kept. */
+  finish(): Promise<boolean>;
+}
+
+/**
+ * The recorder the native take belongs to. Ionic keeps pages of the stack mounted, so two forms
+ * can listen at once: only the owner receives the take, or it would land in both memories.
+ */
+let owner: object | null = null;
+
 /** Record button that turns into a live take with pause, resume, stop and discard. */
-export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
+export function AudioRecorder({
+  ref,
+  ...props
+}: {
+  onRecorded(file: AudioFile): void;
+  ref?: Ref<AudioRecorderHandle>;
+}) {
   const [toast] = useIonToast();
   const take = useRef<Take | null>(null);
   const [state, setState] = useState<'idle' | 'recording' | 'paused' | 'saving'>('idle');
   const [now, setNow] = useState(0);
+  const [me] = useState(() => ({}));
+  const mounted = useRef(false);
+  /** Start in progress (permission dialog included): a second tap must not start another take. */
+  const starting = useRef(false);
+  /** Stop in progress. */
+  const ending = useRef<Promise<boolean> | null>(null);
   const onRecorded = useRef(props.onRecorded);
   useEffect(() => {
     onRecorded.current = props.onRecorded;
@@ -50,11 +73,15 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
 
   /** Native take: the counter follows the plugin's clock (the WebView sleeps with the screen). */
   function apply(s: Awaited<ReturnType<typeof Recorder.status>>) {
+    if (!mounted.current || starting.current || ending.current) return; // about to change
+    if (owner && owner !== me) return;
     if (s.state === 'idle') {
+      owner = null;
       take.current = null;
-      setState((v) => (v === 'saving' ? v : 'idle'));
+      setState('idle');
       return;
     }
+    owner = me;
     take.current = {
       recorder: null,
       chunks: [],
@@ -77,6 +104,7 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
   }
 
   useEffect(() => {
+    mounted.current = true;
     if (isNative) {
       // A take still running (the page was reopened) or stopped from the notification.
       const sync = () => void Recorder.status().then(apply, reportError);
@@ -84,22 +112,28 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
       const onShow = () => !document.hidden && sync();
       document.addEventListener('visibilitychange', onShow);
       const stopped = Recorder.addListener('stopped', (tk) => {
+        if (owner !== me) return; // nobody's: stays unclaimed, offered at the next launch
+        owner = null;
         take.current = null;
         setState('idle');
         onRecorded.current(toFile(tk));
-        void Recorder.claim();
+        void Recorder.claim({ id: tk.id }).catch(reportError);
       });
       return () => {
+        mounted.current = false;
         document.removeEventListener('visibilitychange', onShow);
         void stopped.then((h) => h.remove());
         // Leaving the form ends the take but keeps the file: the next launch offers it.
         if (take.current) void Recorder.stop({ keep: true }).catch(reportError);
+        take.current = null;
+        if (owner === me) owner = null;
       };
     }
     // Browser: no background recording; leaving the tab pauses the take, unmounting drops it.
     const onHide = () => document.hidden && pauseTake();
     document.addEventListener('visibilitychange', onHide);
     return () => {
+      mounted.current = false;
       document.removeEventListener('visibilitychange', onHide);
       const tk = take.current;
       if (tk?.recorder) {
@@ -112,6 +146,16 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
   }, []);
 
   async function start() {
+    if (starting.current || ending.current || take.current) return;
+    starting.current = true;
+    try {
+      await begin();
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function begin() {
     if (isNative) {
       try {
         if (!(await Recorder.start()).started) {
@@ -123,6 +167,12 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
         void toast({ message: t('audio.error'), duration: 4000 });
         return;
       }
+      if (!mounted.current) {
+        // The form was left during the permission dialog: nothing may record without a screen.
+        await Recorder.stop({ keep: false }).catch(reportError);
+        return;
+      }
+      owner = me;
       take.current = { recorder: null, chunks: [], elapsed: 0, since: performance.now() };
       setNow(0);
       setState('recording');
@@ -135,6 +185,7 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
       void toast({ message: t('audio.denied'), duration: 4000 });
       return;
     }
+    if (!mounted.current) return stream.getTracks().forEach((x) => x.stop());
     const recorder = new MediaRecorder(stream);
     const tk: Take = { recorder, chunks: [], elapsed: 0, since: performance.now() };
     recorder.ondataavailable = (e) => e.data.size && tk.chunks.push(e.data);
@@ -153,41 +204,55 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
     setState('recording');
   }
 
-  function finish(keep: boolean) {
+  /** Ends the take; resolves false when it had to be kept and could not be. */
+  function finish(keep: boolean): Promise<boolean> {
     const tk = take.current;
-    if (!tk) return;
-    if (!tk.recorder) {
-      take.current = null;
-      setState(keep ? 'saving' : 'idle');
-      Recorder.stop({ keep })
-        .then(({ take: done }) => {
-          if (!done) return;
-          props.onRecorded(toFile(done));
-          return Recorder.claim();
-        })
-        .catch((error: unknown) => {
+    if (ending.current || !tk) return ending.current ?? Promise.resolve(true);
+    const duration = Math.round(elapsed());
+    take.current = null;
+    setState(keep ? 'saving' : 'idle');
+    ending.current = (
+      tk.recorder ? endWeb(tk.recorder, tk.chunks, duration, keep) : endNative(keep)
+    )
+      .then(
+        () => true,
+        (error: unknown) => {
           reportError(error);
           void toast({ message: t('audio.error'), duration: 4000 });
-        })
-        .finally(() => setState('idle'));
-      return;
-    }
-    const recorder = tk.recorder;
-    const duration = elapsed();
-    recorder.onstop = () => {
-      recorder.stream.getTracks().forEach((x) => x.stop());
-      take.current = null;
-      if (!keep) return setState('idle');
-      setState('saving');
-      saveRecording(new Blob(tk.chunks, { type: recorder.mimeType }), Math.round(duration))
-        .then(props.onRecorded, (error: unknown) => {
-          reportError(error);
-          void toast({ message: t('audio.error'), duration: 4000 });
-        })
-        .finally(() => setState('idle'));
-    };
-    recorder.stop();
+          return false;
+        },
+      )
+      .finally(() => {
+        ending.current = null;
+        setState('idle');
+      });
+    return ending.current;
   }
+
+  async function endNative(keep: boolean) {
+    const { take: done } = await Recorder.stop({ keep });
+    const mine = owner === me;
+    if (mine) owner = null;
+    // Form left meanwhile: the take stays unclaimed, the next launch offers it.
+    if (!keep || !mounted.current) return;
+    if (done) {
+      onRecorded.current(toFile(done));
+      void Recorder.claim({ id: done.id }).catch(reportError);
+    } else if (mine) throw new AppError('storage', 'Empty recording');
+    // Otherwise the notification's Stop came first and its event already delivered the take.
+  }
+
+  async function endWeb(recorder: MediaRecorder, chunks: Blob[], ms: number, keep: boolean) {
+    await new Promise<void>((resolve) => {
+      recorder.onstop = () => resolve();
+      recorder.stop();
+    });
+    recorder.stream.getTracks().forEach((x) => x.stop());
+    if (keep)
+      onRecorded.current(await saveRecording(new Blob(chunks, { type: recorder.mimeType }), ms));
+  }
+
+  useImperativeHandle(ref, () => ({ finish: () => finish(true) }));
 
   if (state === 'idle' || state === 'saving') {
     return (
@@ -215,7 +280,7 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
         type="button"
         className="ap-iconbtn"
         aria-label={t('audio.discard')}
-        onClick={() => finish(false)}
+        onClick={() => void finish(false)}
       >
         <IonIcon icon={trashOutline} aria-hidden />
       </button>
@@ -231,7 +296,7 @@ export function AudioRecorder(props: { onRecorded(file: AudioFile): void }) {
         type="button"
         className="ap-iconbtn ap-iconbtn--solid"
         aria-label={t('audio.stop')}
-        onClick={() => finish(true)}
+        onClick={() => void finish(true)}
       >
         <IonIcon icon={stop} aria-hidden />
       </button>

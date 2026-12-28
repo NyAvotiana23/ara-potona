@@ -41,7 +41,7 @@ import { TagsField } from '@/shared/TagsField';
 import { useZodForm } from '@/shared/useZodForm';
 import { PlacePicker, usePickedPlace } from '@/modules/places/PlacePicker';
 import { mirrorIfEnabled } from '@/modules/settings/gallery';
-import { AudioClip, AudioRecorder } from './Audio';
+import { AudioClip, AudioRecorder, type AudioRecorderHandle } from './Audio';
 import type { Media } from '@/shared/types/models';
 import {
   memoriesRepository,
@@ -85,18 +85,27 @@ const schema = z.object({
       origin: origin,
     }),
   ),
-  audios: z.array(
-    z.object({
-      id: z.string(),
-      filePath: z.string(),
-      mimeType: z.string(),
-      sizeBytes: z.number().nullable(),
-      durationMs: z.number().nullable(),
-      origin: origin,
-    }),
-  ),
+  audios: z
+    .array(
+      z.object({
+        id: z.string(),
+        filePath: z.string(),
+        mimeType: z.string(),
+        sizeBytes: z.number().nullable(),
+        durationMs: z.number().nullable(),
+        origin: origin,
+      }),
+    )
+    // Drafts written up to v0.4.1 may hold the same recording twice.
+    .transform((list) => list.filter((a, i) => list.findIndex((b) => b.id === a.id) === i)),
 });
 type FormValues = z.infer<typeof schema>;
+/** A draft may be left before its category or date is chosen: it is still restored. */
+const draftSchema = schema.extend({
+  categoryId: z.string(),
+  localDate: z.string(),
+  localTime: z.string(),
+});
 type MediaKey = 'photos' | 'videos' | 'audios';
 type FormMedia = FormValues[MediaKey][number];
 
@@ -143,7 +152,7 @@ const filesOf = (m: { filePath: string; thumbnailPath?: string | null }) =>
 function readDraft(): FormValues | null {
   try {
     if (!localStorage.getItem(DRAFT_KEY)) return null;
-    const parsed = schema.safeParse({
+    const parsed = draftSchema.safeParse({
       ...blank(), // drafts saved by an older version lack newer fields
       ...JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null'),
     });
@@ -162,6 +171,8 @@ export function MemoryFormPage() {
   const dateParam = params.get('date')?.match(/^\d{4}-\d{2}-\d{2}$/)?.[0];
   // "En faire un souvenir" from a finished task (PRD 4.5.4): pre-filled, linked on save.
   const taskParam = params.get('task');
+  /** Editing, or starting from a task, must leave the draft of another new memory alone. */
+  const ownsDraft = !editing && !taskParam;
   const router = useIonRouter();
   const [toast] = useIonToast();
   const saveFailed = useSaveFailed();
@@ -170,6 +181,9 @@ export function MemoryFormPage() {
   const tagSuggestions = useQuery(() => memoriesRepository().listTags(), []);
   const [importing, setImporting] = useState(0);
   const [saving, setSaving] = useState(false);
+  /** Same as `saving`, but immediate: a double tap must not create two memories. */
+  const busy = useRef(false);
+  const recorder = useRef<AudioRecorderHandle>(null);
   /** Photos imported in this session: their files go if the user abandons the form. */
   const fresh = useRef(new Set<string>());
 
@@ -242,10 +256,9 @@ export function MemoryFormPage() {
     if (id || params.get('recording') !== '1') return;
     Recorder.unclaimed()
       .then(({ take }) => {
-        if (take && !getValues('audios').some((a) => a.id === take.id)) {
-          addAudio({ ...take, origin: 'captured' });
-        }
-        return Recorder.claim();
+        if (!take) return;
+        addAudio({ ...take, origin: 'captured' });
+        return Recorder.claim({ id: take.id });
       })
       .catch(reportError);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -256,10 +269,10 @@ export function MemoryFormPage() {
 
   // Autosave the draft of a new memory (PRD 3.3: forms survive interruptions).
   useEffect(() => {
-    if (editing || taskParam || !formState.isDirty) return;
+    if (!ownsDraft || !formState.isDirty) return;
     const timer = setTimeout(() => localStorage.setItem(DRAFT_KEY, JSON.stringify(values)), 400);
     return () => clearTimeout(timer);
-  }, [values, editing, taskParam, formState.isDirty]);
+  }, [values, ownsDraft, formState.isDirty]);
 
   async function discard() {
     const all: FormMedia[] = [
@@ -269,14 +282,14 @@ export function MemoryFormPage() {
     ];
     await deleteFiles(all.filter((m) => fresh.current.has(m.id)).flatMap(filesOf));
     fresh.current.clear();
-    localStorage.removeItem(DRAFT_KEY);
+    if (ownsDraft) localStorage.removeItem(DRAFT_KEY);
     reset(blank());
   }
 
   function close() {
     if (!formState.isDirty) return router.goBack();
     const leave = () => void discard().then(() => router.goBack());
-    if (editing || taskParam) {
+    if (!ownsDraft) {
       return void alert({
         header: t('form.leave.title'),
         buttons: [
@@ -298,6 +311,8 @@ export function MemoryFormPage() {
   // `as never`: react-hook-form cannot type a value for a key chosen at run time; callers are
   // typed by addPhoto/addVideo/addAudio and by the lists the remove buttons come from.
   function addMedia(key: MediaKey, file: FormMedia) {
+    // The same file twice would break the media primary key, and the whole save with it.
+    if ((getValues(key) as FormMedia[]).some((x) => x.id === file.id)) return;
     fresh.current.add(file.id);
     setValue(key, [...getValues(key), file] as never, { shouldDirty: true });
   }
@@ -336,10 +351,10 @@ export function MemoryFormPage() {
   }
 
   async function takePhoto() {
-    const path = (await pickPhoto('camera'))?.webPath;
-    if (!path) return;
     setImporting((n) => n + 1);
     try {
+      const path = (await pickPhoto('camera'))?.webPath;
+      if (!path) return;
       addPhoto({ ...(await importPhoto(path)), origin: 'captured' });
     } catch (error) {
       reportError(error);
@@ -351,6 +366,7 @@ export function MemoryFormPage() {
 
   async function takeVideo() {
     if (!isNative) return fileInput.current?.click();
+    setImporting((n) => n + 1); // the plugin still copies the file: no saving without it
     try {
       const video = await captureVideo();
       if (video === 'denied') {
@@ -359,6 +375,8 @@ export function MemoryFormPage() {
     } catch (error) {
       reportError(error);
       void toast({ message: t('error.video'), duration: 3000 });
+    } finally {
+      setImporting((n) => n - 1);
     }
   }
 
@@ -366,6 +384,7 @@ export function MemoryFormPage() {
   async function fromGallery() {
     if (!isNative) return fileInput.current?.click();
     let failed = 0;
+    setImporting((n) => n + 1); // videos are copied before pick() returns
     try {
       const items = await pickGalleryMedia();
       setImporting((n) => n + items.length);
@@ -385,6 +404,8 @@ export function MemoryFormPage() {
     } catch (error) {
       reportError(error);
       failed++;
+    } finally {
+      setImporting((n) => n - 1);
     }
     if (failed) void toast({ message: t('form.media.someFailed'), duration: 3000 });
   }
@@ -413,43 +434,68 @@ export function MemoryFormPage() {
     }
   }
 
-  const save = handleSubmit(
-    async (v) => {
-      setSaving(true);
-      const input = {
-        ...v,
-        title: v.title || null,
-        description: v.description || null,
-        timezone: currentTimezone(),
-      };
-      try {
-        const repo = memoriesRepository();
-        if (id) {
-          await deleteFiles(await repo.update(id, input));
-        } else {
-          const newId = await repo.create(input);
-          if (taskParam) await tasksRepository().linkMemory(taskParam, newId);
-          localStorage.removeItem(DRAFT_KEY);
-          router.push(`/memories/${newId}`, 'forward', 'replace');
+  async function save() {
+    if (busy.current || importing > 0) return;
+    busy.current = true;
+    setSaving(true);
+    let saved = false;
+    try {
+      // Saving while recording ends the take and includes it. If that fails, stay on the form.
+      if (recorder.current && !(await recorder.current.finish())) return;
+      saved = await submit();
+    } finally {
+      // A new memory leaves the form: it stays locked during the page transition.
+      if (!saved || editing) busy.current = false;
+      setSaving(false);
+    }
+  }
+
+  /** Validates and writes. True once the memory is committed. */
+  async function submit(): Promise<boolean> {
+    let saved = false;
+    await handleSubmit(
+      async (v) => {
+        const input = {
+          ...v,
+          title: v.title || null,
+          description: v.description || null,
+          timezone: currentTimezone(),
+        };
+        try {
+          const repo = memoriesRepository();
+          if (id) {
+            await deleteFiles(await repo.update(id, input));
+          } else {
+            const newId = await repo.create(input);
+            // The memory exists from here on: a failed link must not invite a second save.
+            if (taskParam) await tasksRepository().linkMemory(taskParam, newId).catch(reportError);
+            if (ownsDraft) localStorage.removeItem(DRAFT_KEY);
+            router.push(`/memories/${newId}`, 'forward', 'replace');
+          }
+          saved = true;
+          fresh.current.clear();
+          reset(v);
+          invalidate();
+          // After the commit, in the background: a failed copy never blocks the memory.
+          void mirrorIfEnabled().catch(reportError);
+          if (id) router.goBack();
+          void toast({ message: t(id ? 'form.updated' : 'form.saved'), duration: 2000 });
+        } catch (error) {
+          saveFailed(error);
         }
-        fresh.current.clear();
-        reset(v);
-        invalidate();
-        // After the commit, in the background: a failed copy never blocks the memory.
-        void mirrorIfEnabled().catch(reportError);
-        if (id) router.goBack();
-        void toast({ message: t(id ? 'form.updated' : 'form.saved'), duration: 2000 });
-      } catch (error) {
-        saveFailed(error);
-      } finally {
-        setSaving(false);
-      }
-    },
-    () =>
-      document
-        .querySelector('.ap-catgrid')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
-  );
+      },
+      (errors) => {
+        const when = errors.localDate ?? errors.localTime;
+        if (!errors.categoryId && when) {
+          void toast({ message: t('form.when.required'), duration: 4000 });
+        }
+        document
+          .querySelector(errors.categoryId ? '.ap-catgrid' : '.ap-row-2')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      },
+    )();
+    return saved;
+  }
 
   return (
     <IonPage>
@@ -608,7 +654,7 @@ export function MemoryFormPage() {
                 onRemove={() => removeMedia('audios', a)}
               />
             ))}
-            <AudioRecorder onRecorded={addAudio} />
+            <AudioRecorder ref={recorder} onRecorded={addAudio} />
           </section>
 
           <section className="ap-group">

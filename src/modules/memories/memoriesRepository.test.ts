@@ -60,6 +60,19 @@ describe('categories', () => {
 });
 
 describe('memories', () => {
+  it('saves a memory whose recording is listed twice, once', async () => {
+    const { mem, list } = await setup();
+    const audio = {
+      id: 'v',
+      filePath: 'media/audio/v.m4a',
+      mimeType: 'audio/mp4',
+      sizeBytes: 10,
+      durationMs: 1000,
+    };
+    const id = await mem.create(input({ categoryId: list[0]!.id, audios: [audio, audio] }));
+    expect((await mem.get(id))?.media.map((m) => m.id)).toEqual(['v']);
+  });
+
   it('creates, updates photos and tags, and reports files to delete', async () => {
     const { mem, list } = await setup();
     const id = await mem.create(

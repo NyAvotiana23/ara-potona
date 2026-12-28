@@ -16,19 +16,22 @@ import org.json.JSONObject;
 
 /**
  * Voice notes recorded natively (see Recording), so they go on with the screen off. Emits
- * "stopped" with the take when the notification's Stop ends it.
+ * "stopped" with the take when anything but stop() ends it (the notification's Stop button).
  */
 @CapacitorPlugin(name = "Recorder", permissions = { @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO }) })
 public class RecorderPlugin extends Plugin {
 
+    private final Recording.Listener listener = take -> notifyListeners("stopped", toJs(take));
+
     @Override
     public void load() {
-        Recording.listener = take -> notifyListeners("stopped", toJs(take));
+        Recording.listener = listener;
     }
 
     @Override
     protected void handleOnDestroy() {
-        Recording.listener = null;
+        // A recreated activity may already have registered its own.
+        if (Recording.listener == listener) Recording.listener = null;
     }
 
     /** Resolves { started: true } or { started: false } when the microphone is refused. */
@@ -50,11 +53,19 @@ public class RecorderPlugin extends Plugin {
     private void begin(PluginCall call) {
         try {
             Recording.start(getContext());
-            ContextCompat.startForegroundService(getContext(), new Intent(getContext(), RecorderService.class));
-            call.resolve(new JSObject().put("started", true));
         } catch (Exception e) {
             call.reject("recording failed", e);
+            return;
         }
+        try {
+            ContextCompat.startForegroundService(getContext(), new Intent(getContext(), RecorderService.class));
+        } catch (Exception e) {
+            // JS is told it failed: a recorder left running would refuse every later start.
+            Recording.stop(getContext(), false);
+            call.reject("recording failed", e);
+            return;
+        }
+        call.resolve(new JSObject().put("started", true));
     }
 
     @PluginMethod
@@ -93,10 +104,10 @@ public class RecorderPlugin extends Plugin {
         call.resolve(new JSObject().put("take", take == null ? JSObject.NULL : toJs(take)));
     }
 
-    /** The take is in a memory form (and its draft) now: stop offering it at launch. */
+    /** { id }: that take is in a memory form (and its draft) now: stop offering it at launch. */
     @PluginMethod
     public void claim(PluginCall call) {
-        Recording.forget(getContext());
+        Recording.forget(getContext(), call.getString("id", ""));
         call.resolve();
     }
 

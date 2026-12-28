@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.SystemClock;
 import java.io.File;
 import java.io.IOException;
+import java.util.Map;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -17,13 +18,15 @@ import org.json.JSONObject;
  *
  * A finished take is remembered as "unclaimed" until JS takes it into a memory form (claim). If
  * the app was gone when the user tapped Stop in the notification, the next launch offers it, so a
- * recording is never lost silently and never deleted without the user (AGENTS.md rule 4).
+ * recording is never lost silently and never deleted without the user (AGENTS.md rule 4). Each
+ * take has its own entry: starting a new one must not make an older unclaimed one unreachable.
  */
 final class Recording {
 
     private static final String PREFS = "recording";
-    private static final String UNCLAIMED = "unclaimed";
+    private static final String UNCLAIMED = "unclaimed"; // + ":" + id; bare key up to v0.4.1
 
+    /** Told only about takes JS did not end itself: those it gets from its own stop() call. */
     interface Listener {
         void stopped(JSONObject take);
     }
@@ -98,59 +101,54 @@ final class Recording {
     }
 
     /** Ends the take. `keep` false deletes it (the user's own "discard"). Null when idle. */
-    static JSONObject stop(Context context, boolean keep) {
-        JSONObject result;
-        synchronized (Recording.class) {
-            if (recorder == null) return null;
-            long duration = elapsed();
-            File file = new File(context.getFilesDir(), "media/audio/" + id + ".m4a");
-            boolean ok = true;
-            try {
-                recorder.stop();
-            } catch (RuntimeException e) {
-                ok = false; // stopped right after start: no audio was written
-            }
-            recorder.release();
-            recorder = null;
-            String doneId = id;
-            id = null;
-            since = 0;
-            elapsedBefore = 0;
-            if (!keep || !ok) {
-                //noinspection ResultOfMethodCallIgnored
-                file.delete();
-                forget(context);
-                return null;
-            }
-            result = take(doneId, file, duration);
-            remember(context, result);
+    static synchronized JSONObject stop(Context context, boolean keep) {
+        if (recorder == null) return null;
+        long duration = elapsed();
+        File file = new File(context.getFilesDir(), "media/audio/" + id + ".m4a");
+        boolean ok = true;
+        try {
+            recorder.stop();
+        } catch (RuntimeException e) {
+            ok = false; // stopped right after start: no audio was written
         }
-        Listener l = listener;
-        if (l != null) l.stopped(result);
+        recorder.release();
+        recorder = null;
+        String doneId = id;
+        id = null;
+        since = 0;
+        elapsedBefore = 0;
+        if (!keep || !ok) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+            forget(context, doneId);
+            return null;
+        }
+        JSONObject result = take(doneId, file, duration);
+        remember(context, result);
         return result;
     }
 
     static JSONObject unclaimed(Context context) {
         if (active()) return null;
-        String json = prefs(context).getString(UNCLAIMED, null);
-        if (json == null) return null;
-        try {
-            JSONObject take = new JSONObject(json);
-            File file = new File(context.getFilesDir(), take.getString("filePath"));
-            if (!file.isFile()) {
-                forget(context);
-                return null;
+        for (Map.Entry<String, ?> entry : prefs(context).getAll().entrySet()) {
+            try {
+                JSONObject take = new JSONObject(String.valueOf(entry.getValue()));
+                File file = new File(context.getFilesDir(), take.getString("filePath"));
+                if (file.isFile()) return take.put("sizeBytes", file.length());
+            } catch (JSONException e) {
+                // Unreadable entry: dropped below, like one whose file is gone.
             }
-            take.put("sizeBytes", file.length());
-            return take;
-        } catch (JSONException e) {
-            forget(context);
-            return null;
+            prefs(context).edit().remove(entry.getKey()).apply();
         }
+        return null;
     }
 
-    static void forget(Context context) {
-        prefs(context).edit().remove(UNCLAIMED).apply();
+    static void forget(Context context, String takeId) {
+        SharedPreferences prefs = prefs(context);
+        SharedPreferences.Editor editor = prefs.edit().remove(UNCLAIMED + ":" + takeId);
+        // The single entry written up to v0.4.1, if it is this take.
+        if (prefs.getString(UNCLAIMED, "").contains(takeId)) editor.remove(UNCLAIMED);
+        editor.apply();
     }
 
     private static JSONObject take(String takeId, File file, Long durationMs) {
@@ -167,7 +165,7 @@ final class Recording {
     }
 
     private static void remember(Context context, JSONObject take) {
-        prefs(context).edit().putString(UNCLAIMED, take.toString()).apply();
+        prefs(context).edit().putString(UNCLAIMED + ":" + take.optString("id"), take.toString()).apply();
     }
 
     private static SharedPreferences prefs(Context context) {

@@ -231,6 +231,7 @@ export const en: Record<MessageKey, string> = {
   'audio.denied': 'Microphone unavailable. Allow it in settings to record.',
   'audio.error': 'This voice note could not be saved.',
   'form.when': 'When',
+  'form.when.required': 'Pick a date and a time for your memory.',
   'form.date': 'Date',
   'form.time': 'Time',
   'form.favorite': 'Favourite',
