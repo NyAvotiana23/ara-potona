@@ -5,6 +5,7 @@ import { t, tp } from '@/shared/i18n';
 import { MediaImage } from '@/shared/MediaImage';
 import { useQuery } from '@/shared/useQuery';
 import { placesRepository } from './placesRepository';
+import placesImg from '@/assets/empty/places.webp';
 
 /** Every place, most important first. Places without GPS live here, not on the map. */
 export function PlacesPage() {
@@ -24,6 +25,7 @@ export function PlacesPage() {
       {!loading && places.length === 0 ? (
         <EmptyState
           icon={locationOutline}
+          image={placesImg}
           title={t('places.empty.title')}
           body={t('places.empty.body')}
           action={

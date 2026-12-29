@@ -36,6 +36,9 @@ import { Calendar } from './Calendar';
 import { memoriesRepository, type MemoryFilters } from './memoriesRepository';
 import { CategoryGroups, Gallery, Timeline } from './MemoryViews';
 import { useSaveToDevice } from './useSaveToDevice';
+import journalImg from '@/assets/empty/journal.webp';
+import galleryImg from '@/assets/empty/gallery.webp';
+import favoritesImg from '@/assets/empty/favorites.webp';
 
 type View = 'timeline' | 'calendar' | 'gallery' | 'favorites';
 
@@ -87,6 +90,7 @@ export function MemoriesPage() {
     body = (
       <EmptyState
         icon={bookOutline}
+        image={journalImg}
         title={t('memories.empty.title')}
         body={t('memories.empty.body')}
         action={<IonButton routerLink="/memories/new">{t('action.addMemory')}</IonButton>}
@@ -150,6 +154,7 @@ export function MemoriesPage() {
       ) : (
         <EmptyState
           icon={imagesOutline}
+          image={galleryImg}
           title={t('memories.gallery.empty.title')}
           body={t('memories.gallery.empty.body')}
         />
@@ -163,6 +168,7 @@ export function MemoriesPage() {
         ) : (
           <EmptyState
             icon={heartOutline}
+            image={favoritesImg}
             title={t('memories.favorites.empty.title')}
             body={t('memories.favorites.empty.body')}
           />

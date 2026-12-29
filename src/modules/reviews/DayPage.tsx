@@ -11,6 +11,7 @@ import { useSaveFailed } from '@/shared/errors';
 import { t, type MessageKey } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { reviewsRepository, type DaySummary } from './reviewsRepository';
+import dayImg from '@/assets/empty/day.webp';
 
 const MOODS: MessageKey[] = ['review.mood.1', 'review.mood.2', 'review.mood.3', 'review.mood.4'];
 
@@ -74,6 +75,7 @@ export function DayPage() {
           {s.memoryCount === 0 && s.tasksDone === 0 ? (
             <EmptyState
               icon={cafeOutline}
+              image={dayImg}
               title={t('review.empty.title')}
               body={t('review.empty.body')}
               action={

@@ -90,16 +90,31 @@ export function ImportanceSteps(props: {
   );
 }
 
-/** Kind, never guilt-inducing empty state (PRD 3.3). */
+/**
+ * Kind, never guilt-inducing empty state (PRD 3.3). A first-run `image` (decorative photo,
+ * src/assets/empty) replaces the icon so a new journal feels alive before it has content.
+ */
 export function EmptyState(props: {
   icon?: string;
+  image?: string;
   title: string;
   body: string;
   action?: ReactNode;
 }) {
   return (
     <div className="ap-empty">
-      {props.icon && <IonIcon className="ap-empty__icon" icon={props.icon} aria-hidden />}
+      {props.image ? (
+        <img
+          className="ap-empty__img"
+          src={props.image}
+          alt=""
+          width={640}
+          height={400}
+          decoding="async"
+        />
+      ) : (
+        props.icon && <IonIcon className="ap-empty__icon" icon={props.icon} aria-hidden />
+      )}
       <h2>{props.title}</h2>
       <p>{props.body}</p>
       {props.action}

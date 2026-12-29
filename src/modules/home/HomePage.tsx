@@ -31,6 +31,7 @@ import {
 import { reportError } from '@/shared/errors';
 import { t, tp } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
+import homeImg from '@/assets/empty/home.webp';
 
 /** Dashboard (ROADMAP 4.1): the day at a glance, the quote, recent and favourite memories. */
 export function HomePage() {
@@ -205,7 +206,12 @@ export function HomePage() {
       </div>
 
       {empty ? (
-        <EmptyState icon={sunnyOutline} title={t('home.empty.title')} body={t('home.empty.body')} />
+        <EmptyState
+          icon={sunnyOutline}
+          image={homeImg}
+          title={t('home.empty.title')}
+          body={t('home.empty.body')}
+        />
       ) : (
         (recent.data?.length ?? 0) > 0 && (
           <section className="ap-home__block">

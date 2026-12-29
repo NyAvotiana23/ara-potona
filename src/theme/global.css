@@ -187,6 +187,16 @@ ion-toolbar.ap-header__tools {
   margin-bottom: 16px;
 }
 
+.ap-empty__img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface-2);
+  margin-bottom: 24px;
+}
+
 .ap-empty h2 {
   margin: 0 0 8px;
   color: var(--ap-text);

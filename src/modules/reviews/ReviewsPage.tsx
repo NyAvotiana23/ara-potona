@@ -4,6 +4,7 @@ import { dayOfMonth, formatLongDate } from '@/shared/dates';
 import { t, tp } from '@/shared/i18n';
 import { useQuery } from '@/shared/useQuery';
 import { reviewsRepository } from './reviewsRepository';
+import reviewsImg from '@/assets/empty/reviews.webp';
 
 /** History of saved daily reviews, newest first (PRD 4.3.3). */
 export function ReviewsPage() {
@@ -14,6 +15,7 @@ export function ReviewsPage() {
         loading ? null : (
           <EmptyState
             icon={journalOutline}
+            image={reviewsImg}
             title={t('reviews.empty.title')}
             body={t('reviews.empty.body')}
           />

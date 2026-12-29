@@ -6,6 +6,7 @@ import { reportError } from '@/shared/errors';
 import { t } from '@/shared/i18n';
 import { invalidate, useQuery } from '@/shared/useQuery';
 import { isPast, remindersRepository, WEEK, type ReminderItem } from './remindersRepository';
+import remindersImg from '@/assets/empty/reminders.webp';
 
 /** "Chaque jour à 08:00", "lun., mer. à 08:00", "12 déc. à 08:00". */
 function describeReminder(r: ReminderItem): string {
@@ -88,6 +89,7 @@ export function RemindersPage() {
         loading ? null : (
           <EmptyState
             icon={alarmOutline}
+            image={remindersImg}
             title={t('reminders.empty.title')}
             body={t('reminders.empty.body')}
           />
